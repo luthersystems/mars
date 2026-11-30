@@ -80,7 +80,11 @@ func (f *stageFake) do(cmd runner.Command) ([]byte, error) {
 	case "state":
 		return []byte(f.state[st]), nil
 	case "output":
-		return []byte(f.outputs[st]), nil
+		// terraform output -json prints {} for a stage with no outputs.
+		if o, ok := f.outputs[st]; ok {
+			return []byte(o), nil
+		}
+		return []byte("{}"), nil
 	}
 	return nil, nil
 }
@@ -628,7 +632,7 @@ func TestPlanStageDriftRefresh(t *testing.T) {
 
 func TestApplyStageSavedPlan(t *testing.T) {
 	root, f := stageProject(t, twoStageConfig)
-	f.outputs["a"] = `{"bucket": {"value": "b"}}`
+	f.outputs["a"] = `{"bucket": {"sensitive": false, "type": "string", "value": "b"}, "pw": {"sensitive": true, "type": "string", "value": "pw-secret"}}`
 	rt, _, stderr := stageRuntime(f)
 	planPath := filepath.Join(root, "stages", "a", "job.tfplan")
 	prov := filepath.Join(root, "stages", "a", ".terraform", "providers")
@@ -657,7 +661,9 @@ func TestApplyStageSavedPlan(t *testing.T) {
 		t.Error("--clean-providers left .terraform/providers")
 	}
 	for _, name := range []string{"a.json", "outputs.json"} {
-		if got := readJSONFile(t, filepath.Join(root, "outputs", name)); !reflect.DeepEqual(got, mustDecode(t, f.outputs["a"])) {
+		// The sensitive output's value is masked (mars#374).
+		wantOut := `{"bucket": {"sensitive": false, "type": "string", "value": "b"}, "pw": {"sensitive": true, "type": "string", "value": "(sensitive)"}}`
+		if got := readJSONFile(t, filepath.Join(root, "outputs", name)); !reflect.DeepEqual(got, mustDecode(t, wantOut)) {
 			t.Errorf("%s = %v", name, got)
 		}
 	}
@@ -909,6 +915,9 @@ func TestDriftDocHasEveryDriftReportField(t *testing.T) {
 	var want []string
 	rt := reflect.TypeFor[DriftReport]()
 	for i := range rt.NumField() {
+		if !rt.Field(i).IsExported() {
+			continue
+		}
 		name, _, _ := strings.Cut(rt.Field(i).Tag.Get("json"), ",")
 		if name == "resources" {
 			want = append(want, "stamp")

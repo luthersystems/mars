@@ -64,9 +64,17 @@ type DriftReport struct {
 	Actionable      bool `json:"actionable"`
 	ActionableCount int  `json:"actionable_count"`
 	ApplySkipped    bool `json:"apply_skipped"`
-	// Resources are the plan's resource_drift entries, unchanged, each with
-	// "action": its resource change's actions, or null.
+	// Resources are the plan's resource_drift entries, each with "action":
+	// its resource change's actions, or null. Values Terraform marks
+	// sensitive are masked (mars#374): the report lands in the uploaded
+	// outputs directory.
 	Resources []map[string]any `json:"resources"`
+
+	// changed is, per entry of Resources, the attributes whose normalized
+	// value changed, found from the exact values before masking, so the
+	// summary still lists a changed sensitive attribute (whose masked
+	// before and after are equal). A report read back from a file has none.
+	changed [][]string
 }
 
 const driftCheckName = "drift-check"
@@ -154,10 +162,17 @@ func buildDriftReport(raw []byte, ignoreDrift bool) (*DriftReport, error) {
 		if e.key.deposed == "" && actionable[e.key] {
 			report.ActionableCount++
 		}
-		// e.obj is this entry's own decoded copy. A missing change or
-		// actions is a nil Actions, which encodes as null.
-		e.obj["action"] = actionsByObj[e.key]
 		report.Resources = append(report.Resources, e.obj)
+		report.changed = append(report.changed, changedAttrs(e.obj))
+	}
+	// Mask after drift is decided from the exact values, and before the
+	// actions go in, so they keep their tfjson.Actions type.
+	if err := redactDriftEntries(report.Resources); err != nil {
+		return nil, err
+	}
+	// A missing change or actions is a nil Actions, which encodes as null.
+	for i, e := range drift {
+		report.Resources[i]["action"] = actionsByObj[e.key]
 	}
 	report.DriftCount = len(drift)
 	report.DriftDetected = report.DriftCount > 0
@@ -270,28 +285,17 @@ func printDriftSummary(w io.Writer, r *DriftReport) {
 		return
 	}
 	fmt.Fprintf(w, "Drift detected: %d resource(s) have drifted.\n\n", r.DriftCount)
-	for _, res := range r.Resources {
+	for i, res := range r.Resources {
 		fmt.Fprintf(w, "  %s\n", res["address"])
 		ch, _ := res["change"].(map[string]any)
-		before, _ := sideObject(ch, "before")
-		after, _ := sideObject(ch, "after")
-		keys := map[string]bool{}
-		for k := range before {
-			keys[k] = true
+		// The keys come from the exact values; the values printed are the
+		// masked ones, since this goes to the job log.
+		var keys []string
+		if i < len(r.changed) {
+			keys = r.changed[i]
 		}
-		for k := range after {
-			keys[k] = true
-		}
-		sorted := make([]string, 0, len(keys))
-		for k := range keys {
-			sorted = append(sorted, k)
-		}
-		sort.Strings(sorted)
-		for _, k := range sorted {
-			if jsonEqual(normalizeEmpty(before[k]), normalizeEmpty(after[k])) {
-				continue
-			}
-			fmt.Fprintf(w, "    %s: %s -> %s\n", k, compactJSON(before[k]), compactJSON(after[k]))
+		for _, k := range keys {
+			fmt.Fprintf(w, "    %s: %s -> %s\n", k, compactJSON(sideAttr(ch, "before", k)), compactJSON(sideAttr(ch, "after", k)))
 		}
 		fmt.Fprintln(w)
 	}
@@ -301,6 +305,42 @@ func printDriftSummary(w io.Writer, r *DriftReport) {
 	default:
 		fmt.Fprintln(w, "No drifted resource has a change in this plan (not actionable).")
 	}
+}
+
+// sideAttr is attribute k of a masked change's side. A side masked whole
+// is a placeholder string, which stands for each of its attributes.
+func sideAttr(ch map[string]any, side, k string) any {
+	switch v := ch[side].(type) {
+	case map[string]any:
+		return v[k]
+	case string:
+		return v
+	default:
+		return nil
+	}
+}
+
+// changedAttrs lists, sorted, the attributes of a drift entry whose
+// normalized before and after differ.
+func changedAttrs(entry map[string]any) []string {
+	ch, _ := entry["change"].(map[string]any)
+	before, _ := sideObject(ch, "before")
+	after, _ := sideObject(ch, "after")
+	keys := map[string]bool{}
+	for k := range before {
+		keys[k] = true
+	}
+	for k := range after {
+		keys[k] = true
+	}
+	var out []string
+	for k := range keys {
+		if !jsonEqual(normalizeEmpty(before[k]), normalizeEmpty(after[k])) {
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func compactJSON(v any) string {
