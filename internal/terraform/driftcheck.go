@@ -288,8 +288,6 @@ func printDriftSummary(w io.Writer, r *DriftReport) {
 	for i, res := range r.Resources {
 		fmt.Fprintf(w, "  %s\n", res["address"])
 		ch, _ := res["change"].(map[string]any)
-		before, _ := sideObject(ch, "before")
-		after, _ := sideObject(ch, "after")
 		// The keys come from the exact values; the values printed are the
 		// masked ones, since this goes to the job log.
 		var keys []string
@@ -297,7 +295,7 @@ func printDriftSummary(w io.Writer, r *DriftReport) {
 			keys = r.changed[i]
 		}
 		for _, k := range keys {
-			fmt.Fprintf(w, "    %s: %s -> %s\n", k, compactJSON(before[k]), compactJSON(after[k]))
+			fmt.Fprintf(w, "    %s: %s -> %s\n", k, compactJSON(sideAttr(ch, "before", k)), compactJSON(sideAttr(ch, "after", k)))
 		}
 		fmt.Fprintln(w)
 	}
@@ -306,6 +304,19 @@ func printDriftSummary(w io.Writer, r *DriftReport) {
 		fmt.Fprintf(w, "%d drifted resource(s) have changes in this plan (actionable); apply_skipped=%t.\n", r.ActionableCount, r.ApplySkipped)
 	default:
 		fmt.Fprintln(w, "No drifted resource has a change in this plan (not actionable).")
+	}
+}
+
+// sideAttr is attribute k of a masked change's side. A side masked whole
+// is a placeholder string, which stands for each of its attributes.
+func sideAttr(ch map[string]any, side, k string) any {
+	switch v := ch[side].(type) {
+	case map[string]any:
+		return v[k]
+	case string:
+		return v
+	default:
+		return nil
 	}
 }
 

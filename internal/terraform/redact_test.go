@@ -48,10 +48,24 @@ func TestDriftReportMasksSensitive(t *testing.T) {
 			t.Errorf("report lacks %s:\n%s", want, b)
 		}
 	}
-	for _, want := range []string{`password: "(sensitive)" -> "(sensitive)"`, `tags: {"k":"v"} -> {"k":"w"}`} {
+	// A changed sensitive value gets a distinct after, so a reader that
+	// compares before and after still sees drift; the whole-side mask
+	// prints for each attribute.
+	for _, want := range []string{`"password": "(sensitive, changed)"`, `"after": "(sensitive, changed)"`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("report lacks %s:\n%s", want, b)
+		}
+	}
+	for _, want := range []string{
+		`password: "(sensitive)" -> "(sensitive, changed)"`,
+		`tags: {"k":"v"} -> {"k":"w"}`,
+	} {
 		if !strings.Contains(summary.String(), want) {
 			t.Errorf("summary lacks %s:\n%s", want, summary.String())
 		}
+	}
+	if strings.Count(summary.String(), `password: "(sensitive)" -> "(sensitive, changed)"`) != 2 {
+		t.Errorf("summary should list both passwords as changed:\n%s", summary.String())
 	}
 	if strings.Contains(summary.String(), "name:") {
 		t.Errorf("summary lists an unchanged attribute:\n%s", summary.String())
@@ -89,5 +103,20 @@ func TestRedactOutputs(t *testing.T) {
 		if _, err := redactOutputs([]byte(bad)); err == nil {
 			t.Errorf("redactOutputs(%s): want error", bad)
 		}
+	}
+}
+
+// An unchanged sensitive value keeps the same placeholder on both sides.
+func TestDriftReportUnchangedSensitive(t *testing.T) {
+	plan := `{"resource_drift": [{"address": "a.x", "change": {
+  "before": {"password": "same", "n": 1}, "after": {"password": "same", "n": 2},
+  "before_sensitive": {"password": true}, "after_sensitive": {"password": true}}}]}`
+	r, err := buildDriftReport([]byte(plan), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := r.Resources[0]["change"].(map[string]any)["after"].(map[string]any)
+	if after["password"] != "(sensitive)" {
+		t.Errorf("after.password = %v", after["password"])
 	}
 }

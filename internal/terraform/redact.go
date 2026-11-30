@@ -51,7 +51,71 @@ func redactDriftEntries(entries []map[string]any) error {
 		if !ok {
 			return fmt.Errorf("redact drift: entry %d is not an object", i)
 		}
+		markChangedSensitive(entries[i], m)
 		entries[i] = m
+	}
+	return nil
+}
+
+// changedPlaceholder replaces the after of a sensitive value that changed.
+//
+// Why: masking writes planredact.Placeholder on both sides, so a drifted
+// password reads "(sensitive)" -> "(sensitive)" and a reader that compares
+// before and after (reliable's drift classifier, presets pkg/drift
+// providerNoiseRule) takes the entry for provider noise and overrides
+// mars's actionable verdict. A distinct after keeps the change visible
+// without its value. It says only that the value changed, which the entry
+// being in the report already says.
+const changedPlaceholder = "(sensitive, changed)"
+
+// markChangedSensitive sets change.after of masked to changedPlaceholder at
+// every path where both masked sides are planredact.Placeholder but the
+// exact values, null/empty-normalized as drift is decided, differ. exact is
+// the entry before masking; masked is its masked copy, changed in place.
+func markChangedSensitive(exact, masked map[string]any) {
+	ech, _ := exact["change"].(map[string]any)
+	mch, _ := masked["change"].(map[string]any)
+	if ech == nil || mch == nil {
+		return
+	}
+	if _, has := mch["after"]; !has {
+		return
+	}
+	mch["after"] = markChanged(ech["before"], ech["after"], mch["before"], mch["after"])
+}
+
+func markChanged(eb, ea, mb, ma any) any {
+	if mb == planredact.Placeholder && ma == planredact.Placeholder {
+		if !jsonEqual(normalizeEmpty(eb), normalizeEmpty(ea)) {
+			return changedPlaceholder
+		}
+		return ma
+	}
+	switch m := ma.(type) {
+	case map[string]any:
+		ebm, _ := eb.(map[string]any)
+		eam, _ := ea.(map[string]any)
+		mbm, _ := mb.(map[string]any)
+		for k, v := range m {
+			m[k] = markChanged(ebm[k], eam[k], mbm[k], v)
+		}
+		return m
+	case []any:
+		ebl, _ := eb.([]any)
+		eal, _ := ea.([]any)
+		mbl, _ := mb.([]any)
+		for i, v := range m {
+			m[i] = markChanged(at(ebl, i), at(eal, i), at(mbl, i), v)
+		}
+		return m
+	default:
+		return ma
+	}
+}
+
+func at(l []any, i int) any {
+	if i < len(l) {
+		return l[i]
 	}
 	return nil
 }
