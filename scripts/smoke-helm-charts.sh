@@ -151,7 +151,14 @@ want_render() {
 # The launcher Role must let the hub list ReplicaSets: it picks the pod of a
 # container connector by the ReplicaSet of its Deployment, and without the
 # grant no container connector attaches (luthersystems/connectorhub#330).
-want_render "launcher Role lists ReplicaSets" yes "resources: [\"replicasets\"]"
+rule=$(helm template ch "${CHARTS}/connectorhub" --show-only templates/rbac.yaml |
+  sed "s/^ *//;s/^- //" | grep -B1 -A1 -xF "resources: [\"replicasets\"]" | tr "\n" "|")
+if [ "${rule}" = "apiGroups: [\"apps\"]|resources: [\"replicasets\"]|verbs: [\"list\"]|" ]; then
+  echo "OK:   launcher Role lists ReplicaSets"
+else
+  echo "FAIL: launcher Role lists ReplicaSets: rule ${rule:-<missing>}"
+  fail=1
+fi
 
 # Leader election (luthersystems/connectorhub#203). Off by default: the
 # file checkpoint stays. On: the checkpoint is on the Lease, so no file
