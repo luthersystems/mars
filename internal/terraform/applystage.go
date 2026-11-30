@@ -96,7 +96,13 @@ func (c *ApplyStageCmd) Run(ctx context.Context, rt *app.Runtime) error {
 		if !c.Outputs {
 			return nil
 		}
-		out, err := r.capture(ctx, st, "output", "-json")
+		raw, err := r.capture(ctx, st, "output", "-json")
+		if err != nil {
+			return err
+		}
+		// The outputs files are uploaded with the job's artifacts and
+		// served to reliable, so sensitive values go first (mars#374).
+		out, err := redactOutputs(raw)
 		if err != nil {
 			return err
 		}

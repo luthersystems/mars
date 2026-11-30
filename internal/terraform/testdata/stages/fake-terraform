@@ -28,7 +28,7 @@ case "$1" in
     [[ -f "$FAKE_STAGES/$stage.apply-fail" ]] && exit 1
     ;;
   output)
-    printf '{"stage": {"value": "%s"}}\n' "$stage"
+    printf '{"stage": {"sensitive": false, "type": "string", "value": "%s"}}\n' "$stage"
     ;;
 esac
 exit 0
