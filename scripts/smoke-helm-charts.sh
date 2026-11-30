@@ -18,6 +18,7 @@
 #   - helm template errors
 #   - a missing CH_ENABLE_* default, or a wrong value
 #   - an env override that drops the other defaults (Helm must merge maps)
+#   - connectorhub: no ReplicaSet list grant in the launcher Role
 #   - connectorhub leader election: a wrong checkpoint flag, volume, env,
 #     RBAC or PDB, on or off
 #   - connectorhub preStop: a missing or wrong hook or grace period, on or
@@ -146,6 +147,11 @@ want_render() {
     fail=1
   fi
 }
+
+# The launcher Role must let the hub list ReplicaSets: it picks the pod of a
+# container connector by the ReplicaSet of its Deployment, and without the
+# grant no container connector attaches (luthersystems/connectorhub#330).
+want_render "launcher Role lists ReplicaSets" yes "resources: [\"replicasets\"]"
 
 # Leader election (luthersystems/connectorhub#203). Off by default: the
 # file checkpoint stays. On: the checkpoint is on the Lease, so no file
