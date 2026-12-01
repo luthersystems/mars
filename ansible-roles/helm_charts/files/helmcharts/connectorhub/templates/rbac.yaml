@@ -28,6 +28,14 @@ rules:
 - apiGroups: ["apps"]
   resources: ["deployments"]
   verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # connectorhub (v0.0.26 and later) lists a connector Deployment's
+  # ReplicaSets to pick its pod: after a restart the old ReplicaSet's pods
+  # carry the same labels, and only pods of the Deployment's own ReplicaSet
+  # are live. Without this, every container connector fails to attach
+  # (luthersystems/connectorhub#330).
+- apiGroups: ["apps"]
+  resources: ["replicasets"]
+  verbs: ["list"]
   # NetworkPolicies: one per MCP connector, created and repaired by the
   # launcher to block cloud metadata egress (luthersystems/connectorhub#190).
   # Without this, connectorhub >= the #192 release refuses to start new
