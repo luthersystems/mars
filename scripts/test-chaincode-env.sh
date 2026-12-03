@@ -2,21 +2,24 @@
 #
 # scripts/test-chaincode-env.sh
 #
-# Runs the task of the k8s_fabric_chaincode role that installs the external
-# chaincode's Helm release and checks the environment it gives the chaincode.
+# Runs the tasks of the k8s_fabric_chaincode role that check
+# k8s_fabric_chaincode_gomemlimit and install the external chaincode's Helm
+# release, and checks the environment the release gives the chaincode.
 #
-# k8s_fabric_chaincode_gomemlimit sets the chaincode's soft memory limit
-# (GOMEMLIMIT), which makes substrate's chaincode use a cheaper GC setting
-# (luthersystems/substrate#1163). Unset, the role must pass no GOMEMLIMIT
-# at all. An empty value still adds a key to the pod template, and Helm
-# would then restart every running chaincode the next time the role runs,
-# for a setting nobody asked for. Set, the value must reach the chaincode
-# as it is.
+# The setting is the chaincode's soft memory limit (GOMEMLIMIT), which makes
+# substrate's chaincode use a cheaper GC setting
+# (luthersystems/substrate#1163). Unset, the role must pass no GOMEMLIMIT at
+# all: an empty value still adds a key to the pod template, and Helm would
+# then restart every running chaincode the next time the role runs, for a
+# setting nobody asked for. Set, the value must reach the chaincode as a
+# string, or Helm writes a bare byte count as 1.610612736e+09. A value Go
+# cannot parse must stop the play before helm runs, since the chaincode
+# would not start with it.
 #
 # A fake kubernetes.core.helm saves the values it is given, so it needs
-# ansible-core and no credentials or network. The play starts at the
-# install task and runs only the role's prepare_chaincode_upgrade tasks,
-# with the chaincode already committed, so no Fabric script runs.
+# ansible-core and no credentials or network. The play starts at the check
+# and runs only the role's prepare_chaincode_upgrade tasks, with the
+# chaincode already committed, so no Fabric script runs.
 # CI: the fabric3-upgrade job of .github/workflows/mars-ci.yml.
 
 set -euo pipefail
@@ -94,7 +97,8 @@ cat >"$TMP/chaincode.yml" <<'YML'
 YML
 
 # run <extra var>...: runs the play, prints its exit code, and leaves the
-# arguments of each helm call in $TMP/helm and the output in $TMP/out.
+# arguments of each helm call in $TMP/helm and the output in $TMP/out. An
+# extra var is key=value (a string) or JSON (to pass a number).
 run() {
   local rc=0 args=() v
   for v in "$@"; do args+=(-e "$v"); done
@@ -111,13 +115,14 @@ run() {
     FAKE_SAVE_DIR="$TMP/helm" \
     ansible-playbook -i "$TMP/inventory.ini" "$TMP/chaincode.yml" \
     --tags prepare_chaincode_upgrade \
-    --start-at-task "External chaincode is installed" \
+    --start-at-task "Chaincode GOMEMLIMIT is valid" \
     "${args[@]}" >"$TMP/out" 2>&1 || rc=$?
   echo "$rc"
 }
 
-# env_of <release> <key>: the value of <key> in the env the release got,
-# "<absent>" when it got none, or "<no release>".
+# env_of <release> <key>: the value of <key> in the env the release got, as
+# JSON, so a string shows its quotes and a number shows none; "<absent>"
+# when it got no such key, or "<no release>".
 env_of() {
   python3 - "$TMP/helm/$1.json" "$2" <<'PY'
 import json
@@ -125,11 +130,11 @@ import sys
 
 try:
     with open(sys.argv[1]) as f:
-        params = json.load(f)
+        env = json.load(f)["values"]["env"]
 except FileNotFoundError:
     print("<no release>")
     sys.exit()
-print(params["values"]["env"].get(sys.argv[2], "<absent>"))
+print(json.dumps(env[sys.argv[2]]) if sys.argv[2] in env else "<absent>")
 PY
 }
 
@@ -144,27 +149,46 @@ with open(sys.argv[1]) as f:
 PY
 }
 
+# releases: how many helm calls the play made.
+releases() { find "$TMP/helm" -name '*.json' | wc -l | tr -d ' '; }
+
+has() { grep -q -- "$1" "$TMP/out" && echo yes || echo no; }
+
 REL0=substrate-2-300-0-peer0
 REL1=substrate-2-300-0-peer1
 BASE_KEYS="CHAINCODE_LOG_LEVEL CHAINCODE_NAME CHAINCODE_NO_ELPS_FILTER"
 
 check "the play runs" 0 "$(run)"
-check "a release for each peer" "2" "$(find "$TMP/helm" -name '*.json' | wc -l | tr -d ' ')"
+check "a release for each peer" 2 "$(releases)"
 check "unset: no GOMEMLIMIT key" "<absent>" "$(env_of "$REL0" GOMEMLIMIT)"
 check "unset: the env keys are the role's own" "$BASE_KEYS" "$(env_keys "$REL0")"
 check "unset: the chaincode name still reaches the chaincode" \
-  com_luthersystems_chaincode_substrate01 "$(env_of "$REL0" CHAINCODE_NAME)"
+  '"com_luthersystems_chaincode_substrate01"' "$(env_of "$REL0" CHAINCODE_NAME)"
 
 check "the play runs with an empty limit" 0 "$(run k8s_fabric_chaincode_gomemlimit=)"
 check "empty: no GOMEMLIMIT key" "<absent>" "$(env_of "$REL0" GOMEMLIMIT)"
 
 check "the play runs with a limit" 0 "$(run k8s_fabric_chaincode_gomemlimit=1536MiB)"
-check "set: peer0 gets GOMEMLIMIT" 1536MiB "$(env_of "$REL0" GOMEMLIMIT)"
-check "set: peer1 gets GOMEMLIMIT" 1536MiB "$(env_of "$REL1" GOMEMLIMIT)"
+check "set: peer0 gets GOMEMLIMIT" '"1536MiB"' "$(env_of "$REL0" GOMEMLIMIT)"
+check "set: peer1 gets GOMEMLIMIT" '"1536MiB"' "$(env_of "$REL1" GOMEMLIMIT)"
 check "set: only GOMEMLIMIT is added" "$BASE_KEYS GOMEMLIMIT" "$(env_keys "$REL0")"
 
 check "the play runs with off" 0 "$(run k8s_fabric_chaincode_gomemlimit=off)"
-check "off: passed as it is" off "$(env_of "$REL0" GOMEMLIMIT)"
+check "off: passed as it is" '"off"' "$(env_of "$REL0" GOMEMLIMIT)"
+
+# A number, as YAML reads an unquoted byte count in group_vars.
+check "the play runs with a number" 0 "$(run '{"k8s_fabric_chaincode_gomemlimit": 1610612736}')"
+check "number: passed as a string" '"1610612736"' "$(env_of "$REL0" GOMEMLIMIT)"
+
+# Values Go refuses, and 0, which Go takes but which likely means no limit:
+# each stops the play at the check, before helm runs. Each goes in as JSON,
+# so it reaches the role as it is; key=value would drop the spaces.
+for bad in '"1536Mi"' '"1.5GiB"' '"1536mib"' '"Off"' '"0"' '"0MiB"' '"-1"' \
+  '"1536MiB "' '"1536MiB\n"' 0 false; do
+  check "refused: $bad" 2 "$(run "{\"k8s_fabric_chaincode_gomemlimit\": $bad}")"
+  check "refused: $bad says what to set" yes "$(has 'Set a byte count above zero')"
+  check "refused: $bad before helm" 0 "$(releases)"
+done
 
 if [ "$FAILS" -gt 0 ]; then
   echo "--- ansible output ---"

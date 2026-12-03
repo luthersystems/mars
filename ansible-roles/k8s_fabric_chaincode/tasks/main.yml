@@ -78,6 +78,27 @@
   tags:
     - prepare_chaincode_upgrade
 
+# Go stops the chaincode at startup on a GOMEMLIMIT it cannot parse, and the
+# helm install below would then wait out its timeout on every peer, so a bad
+# value fails here first. Kubernetes units such as 1536Mi and decimals such
+# as 1.5GiB are the likely mistakes. Go takes a zero limit, but its
+# collector then runs all the time, and 0 more likely means no limit, which
+# is empty or off here.
+- name: Chaincode GOMEMLIMIT is valid
+  when:
+    - k8s_fabric_chaincode_external or k8s_fabric_chaincode_ccaas
+    - k8s_fabric_chaincode_gomemlimit | string | length > 0
+  assert:
+    that:
+      # \Z, not $: $ would also match before a trailing newline.
+      - (k8s_fabric_chaincode_gomemlimit | string) is match('^(off|0*[1-9][0-9]*(([KMGT]i)?B)?)\\Z')
+    fail_msg: >-
+      k8s_fabric_chaincode_gomemlimit is "{{ k8s_fabric_chaincode_gomemlimit }}".
+      Set a byte count above zero with an optional unit B, KiB, MiB, GiB or
+      TiB, such as 1536MiB, or off. Leave it empty for no limit.
+  tags:
+    - prepare_chaincode_upgrade
+
 - name: External chaincode is installed
   kubernetes.core.helm:
     chart_ref: "{{k8s_fabric_chaincode_helm_chart_path}}"
@@ -108,8 +129,9 @@
         CHAINCODE_NO_ELPS_FILTER: "{{k8s_fabric_chaincode_no_elps_filter}}"
         # Only when one is set: even an empty value adds a key to the pod
         # template, and Helm would then restart the running chaincode for a
-        # setting nobody asked for.
-        GOMEMLIMIT: "{{ k8s_fabric_chaincode_gomemlimit | default(omit, true) }}"
+        # setting nobody asked for. Always as a string: YAML reads a bare
+        # byte count as a number, which Helm writes as 1.610612736e+09.
+        GOMEMLIMIT: "{{ (k8s_fabric_chaincode_gomemlimit | string) if (k8s_fabric_chaincode_gomemlimit | string | length > 0) else omit }}"
       local: "{{mars_local | default(false)}}"
   loop: "{{ k8s_fabric_chaincode_orgs | org_peer_pairs }}"
   loop_control:
