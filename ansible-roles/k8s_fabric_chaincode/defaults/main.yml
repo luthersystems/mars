@@ -10,6 +10,20 @@ k8s_fabric_chaincode_external_orgs: []
 k8s_fabric_chaincode_external: false
 k8s_fabric_chaincode_ccaas: false
 k8s_fabric_chaincode_loglevel: info
+# The chaincode's soft memory limit, passed to it as GOMEMLIMIT: a byte
+# count above zero with an optional unit (B, KiB, MiB, GiB or TiB), such as
+# "1536MiB", or "off". The role refuses any other value before the
+# chaincode's Helm release changes, since Go would stop the chaincode at
+# startup. Empty passes nothing, so the pod spec stays as it was.
+# Substrate's chaincode raises GOGC from 100 to 200 when a memory limit is
+# in force (luthersystems/substrate#1163). On 2 CPUs that cut its CPU time
+# by about 7% for about a third more heap. A pod memory limit would do the
+# same, but with no request Kubernetes reserves the whole limit on the
+# node, and it ends the chaincode past the limit. A soft limit does
+# neither: the collector only works harder as the heap nears it. Keep it
+# well above the phylum's live heap, or the collector runs almost all the
+# time.
+k8s_fabric_chaincode_gomemlimit: ""
 k8s_fabric_chaincode_no_elps_filter: false
 k8s_fabric_chaincode_helm_chart_path: "{{kubectl_asset_root_path}}/chaincode"
 k8s_fabric_chaincode_azs: []

@@ -90,6 +90,11 @@ jobs:
       # mars#363 (mars#367). Fakes stand in for the cluster and helm.
       - name: Test the umbrella role as a non-root uid
         run: ./scripts/test-umbrella-non-root.sh
+      # The chaincode gets GOMEMLIMIT only when k8s_fabric_chaincode_gomemlimit
+      # is set, so the default leaves running chaincode pods alone. A fake
+      # helm stands in for the cluster.
+      - name: Test the chaincode environment
+        run: ./scripts/test-chaincode-env.sh
       - name: Test the upgrade path
         env:
           FABRIC_BIN_CACHE: ${{ runner.temp }}/fabric-bin
