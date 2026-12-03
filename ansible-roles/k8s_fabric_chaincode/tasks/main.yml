@@ -106,6 +106,10 @@
         CHAINCODE_NAME: "{{ k8s_fabric_chaincode_name }}"
         CHAINCODE_LOG_LEVEL: "{{k8s_fabric_chaincode_loglevel}}"
         CHAINCODE_NO_ELPS_FILTER: "{{k8s_fabric_chaincode_no_elps_filter}}"
+        # Only when one is set: even an empty value adds a key to the pod
+        # template, and Helm would then restart the running chaincode for a
+        # setting nobody asked for.
+        GOMEMLIMIT: "{{ k8s_fabric_chaincode_gomemlimit | default(omit, true) }}"
       local: "{{mars_local | default(false)}}"
   loop: "{{ k8s_fabric_chaincode_orgs | org_peer_pairs }}"
   loop_control:
