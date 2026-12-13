@@ -24,18 +24,30 @@ name: Dependabot auto-merge
 # stale approvals, whichever main has on); the rebase starts this workflow
 # again (synchronize), which approves the new head.
 #
-# WHY pull_request_target. A Dependabot `pull_request` run gets a read-only
-# GITHUB_TOKEN, which cannot enable auto-merge. `pull_request_target` runs
-# this file as it is on the base branch, with a write token, so a PR cannot
-# change the rule that merges it. That is safe only because this job never
-# checks out or runs code from the PR: it reads PR metadata and calls the
-# GitHub API. Do NOT add a checkout of the PR head here.
+# WHY pull_request, not pull_request_target. GitHub now refuses
+# pull_request_target on public repositories unless an Actions policy allows
+# it, so from December 2026 every run of this file failed at startup and no
+# Dependabot PR was approved. A `pull_request` run that Dependabot starts gets
+# the permissions this file asks for below (GitHub's documented pattern for
+# Dependabot automation), so the write token no longer needs
+# pull_request_target. A `pull_request` run uses the workflow file from the
+# PR head, but only Dependabot's own PRs reach the steps: the job's `if:`
+# skips every other PR, a fork PR gets a read-only token whatever it asks for,
+# and fetch-metadata (below) gives empty outputs, so nothing is approved, if
+# anyone else has pushed a commit to the branch. The job still never checks
+# out or runs code from the PR: it reads PR metadata and calls the GitHub
+# API. Do NOT add a checkout of the PR head here.
+#
+# GitHub Actions PRs skip the whole job (the `head_ref` test in its `if:`),
+# not only the approve steps. Under `pull_request` the PR's own copy of this
+# file runs, so an Actions bump of fetch-metadata would run the new, still
+# unreviewed action with this write token before anyone looked at it.
 #
 # fetch-metadata also checks that every commit on the PR is a Dependabot
 # commit. If a person pushes to the branch, the meta step fails (or returns
 # no update type), nothing is approved, and the PR needs a manual merge.
 #
-# Not a required check: it is a pull_request_target workflow and must not
+# Not a required check: it skips every PR but Dependabot's and must not
 # gate merges.
 #
 # KNOWN LIMIT. The merge is done by GITHUB_TOKEN, and GitHub starts no
@@ -47,7 +59,7 @@ name: Dependabot auto-merge
 #
 # Copied from luthersystems/elps (.github/workflows/dependabot-automerge.yml).
 
-on: pull_request_target
+on: pull_request
 
 permissions:
   contents: write      # merge the PR
@@ -56,7 +68,9 @@ permissions:
 jobs:
   automerge:
     name: Enable auto-merge
-    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      !startsWith(github.head_ref, 'dependabot/github_actions/')
     runs-on: ubuntu-22.04
     # A metadata lookup and one API call; a few seconds when healthy.
     timeout-minutes: 5
