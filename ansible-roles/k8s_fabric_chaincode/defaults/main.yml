@@ -32,3 +32,10 @@ k8s_fabric_chaincode_ccid_override: ""
 k8s_fabric_chaincode_domain_root: "luther.systems"
 # Orderer org domain; empty means it shares the domain root.
 k8s_fabric_chaincode_orderer_domain_root: "{{ k8s_fabric_network_orderer_domain_root | default('') }}"
+# A collections config for this chaincode alone, as a path on the deploy
+# host. The approve, readiness and commit scripts copy it into each CLI pod
+# they use and pass it instead of the CLI pod's channel-wide file
+# (k8s_fabric_cli_collections). Set it when the channel's chaincodes each
+# have their own collections; a run per chaincode then gives each its own
+# file. Empty keeps the CLI pod's file, as before.
+k8s_fabric_chaincode_collections_file: ""

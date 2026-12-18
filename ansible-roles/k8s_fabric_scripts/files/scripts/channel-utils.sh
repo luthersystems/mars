@@ -78,6 +78,31 @@ pod_copy() {
 }
 
 
+# use_collections_file POD: when COLLECTIONS_FILE names a collections
+# config on the deploy host, copy it into POD and point COLLECTIONS_PATH at
+# the copy. The CLI pod mounts one collections file for the whole channel
+# (k8s_fabric_cli_collections), which fits a network whose chaincodes share
+# their collections. A channel whose chaincodes each have their own
+# collections sets k8s_fabric_chaincode_collections_file per chaincode
+# instead. Unset, nothing changes. The copy is named after the chaincode so
+# that two chaincodes' runs on the same pod never read each other's file.
+use_collections_file() {
+    if [ -z "${COLLECTIONS_FILE:-}" ]; then
+        return 0
+    fi
+    if [ ! -f "$COLLECTIONS_FILE" ]; then
+        echo "collections file $COLLECTIONS_FILE not found" >&2
+        exit 1
+    fi
+    local dest="/tmp/collections-${CC_NAME}.json"
+    if ! pod_copy "$1" "$COLLECTIONS_FILE" "$dest"; then
+        echo "Unable to copy collections file" >&2
+        exit 1
+    fi
+    COLLECTIONS_PATH="$dest"
+}
+
+
 pod_fetch() {
     pod="$1"
     shift

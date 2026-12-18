@@ -146,3 +146,10 @@ k8s_fabric_peer_service_account: default
 
 k8s_fabric_peer_storage_size_overrides: []
 k8s_fabric_peer_recovery_overrides: []
+# The chaincodes to start on each peer right after it restarts in a Fabric
+# upgrade (is_fabric_upgrade), before the next peer goes down, for example
+# [substrate_claim, substrate_bill]. Set it for in-peer chaincode: such a
+# chaincode starts only on its first call, and until it does the peer can't
+# endorse (chaincode-launch-check.sh). Empty, the default, checks nothing,
+# as before.
+k8s_fabric_peer_upgrade_chaincodes: []
