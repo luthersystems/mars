@@ -17,19 +17,40 @@ source "${BASH_SOURCE%/*}/channel-utils.sh"
 
 pod="$(select_first_cli_pod "$ORG" "$PEER_IDX")"
 
-# In-peer chaincode: check the peer really built the image, on a rerun
-# too (check_chaincode_image in channel-utils.sh says why).
+# check_image IDS [quiet]: for in-peer chaincode, check that the peer
+# really built an image for each package ID in IDS, one per line
+# (check_chaincode_image in channel-utils.sh says why). The peer is its
+# Running pod, so a rerun just after a restart doesn't read the old pod.
 check_image() {
-	if [ "$EXTERNALCC" != "True" ] && [ "$CCAAS" != "True" ]; then
-		check_chaincode_image "$(select_peer_pods "$ORG" "$PEER_IDX" | head -n 1)" "$1"
+	if [ "$EXTERNALCC" == "True" ] || [ "$CCAAS" == "True" ]; then
+		return 0
 	fi
+	local peer id
+	peer="$(kubectl -n "$NAMESPACE" get pods --field-selector=status.phase=Running -o name \
+		-l "app.kubernetes.io/component=bcpeer,fabric/organization=${ORG},fabric/organization-index=${PEER_IDX}" |
+		sed 's!^pod/!!' | head -n 1)"
+	if [ -z "$peer" ]; then
+		echo "No running peer pod for ${ORG} peer ${PEER_IDX}" >&2
+		return 1
+	fi
+	while read -r id; do
+		[ -n "$id" ] || continue
+		check_chaincode_image "$peer" "$id" "${2:-}" || return 1
+	done <<<"$1"
 }
 
+# Installed, with its images: nothing to do. Installed without one (a build
+# that failed, see check_image): install again below. A peer that has
+# restarted since the failed build builds again; one that hasn't answers
+# "already successfully installed", and the check after the install says
+# what to do.
 if ccid="$(chaincodePackageID "$pod" "$CC_NAME" "$CC_VERSION")"; then
-	echo "$ccid"
-	echo "${ORG} peer ${PEER_IDX} has already installed the chaincode" >&2
-	check_image "$ccid"
-	exit 0
+	if check_image "$ccid" quiet; then
+		echo "$ccid"
+		echo "${ORG} peer ${PEER_IDX} has already installed the chaincode" >&2
+		exit 0
+	fi
+	echo "${ORG} peer ${PEER_IDX} has the chaincode but no image for it: installing again to build it" >&2
 fi
 
 CC_TYPE="external"
@@ -78,9 +99,14 @@ if ! pod_copy "$pod" /tmp/chaincode.tar.gz /tmp/chaincode.tar.gz; then
 	exit 1
 fi
 
-if ! pod_exec "$pod" peer lifecycle chaincode install /tmp/chaincode.tar.gz; then
-	echo "Unable to install chaincode" >&2
-	exit 1
+out_rc=0
+out="$(pod_exec "$pod" peer lifecycle chaincode install /tmp/chaincode.tar.gz 2>&1)" || out_rc=$?
+echo "$out" >&2
+if [ "$out_rc" != 0 ]; then
+	if [[ "$out" != *"already successfully installed"* ]]; then
+		echo "Unable to install chaincode" >&2
+		exit 1
+	fi
 fi
 
 if ! ccid="$(chaincodePackageID "$pod" "$CC_NAME" "$CC_VERSION")"; then

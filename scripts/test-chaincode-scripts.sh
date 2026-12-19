@@ -144,6 +144,12 @@ check "no image for the package fails" fail \
 check "another package's image is not this one" fail \
   "$(image "$sidecar" "dev-peer0.org1.luther.systems-cc-v1-abc1234-ff00")"
 check "a peer without the Docker sidecar is skipped" pass "$(image "fabric-peer" "")"
+check "quiet prints nothing" "" "$(
+  export PATH="$TMP/bin2:$PATH" FAKE_CONTAINERS="$sidecar" FAKE_IMAGES="other"
+  NAMESPACE=fabric-org1
+  # shellcheck source=/dev/null
+  source "$SCRIPTS/channel-utils.sh"
+  check_chaincode_image fabric-peer0-org1-abc cc-v1:abc123 quiet 2>&1 || true)"
 
 [ "$FAILS" = 0 ] || { echo "$FAILS failed"; exit 1; }
 echo "all passed"
