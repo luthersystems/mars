@@ -13,6 +13,10 @@
 #   (k8s_fabric_chaincode_collections_file). Unset, the scripts must keep the
 #   CLI pod's collections file; set, they must copy the file into the pod and
 #   use the copy.
+# - check_chaincode_image in channel-utils.sh, which install-chaincode.sh
+#   runs for in-peer chaincode: it must fail when the peer's Docker sidecar
+#   has no image for the installed package (a Fabric 2.5 build whose pull
+#   failed), and pass when it does or when the peer has no sidecar.
 #
 # A fake kubectl answers "get pod" with one CLI pod, records "cp", and
 # answers "exec" from a list of canned outputs, one per call.
@@ -107,6 +111,39 @@ check "a collections file is copied into the pod" \
   "cp $TMP/claim.json fabric-org1/fabric-cli0-org1-abc:/tmp/collections-substrate_claim.json" \
   "$(cat "$TMP/cp.log")"
 check "a missing collections file stops the script" "" "$(collections "$TMP/missing.json")"
+
+# check_chaincode_image, with its own fake: "get pod" lists the peer pod's
+# containers (FAKE_CONTAINERS), and "exec" lists the sidecar's images
+# (FAKE_IMAGES).
+mkdir -p "$TMP/bin2"
+cat >"$TMP/bin2/kubectl" <<'SH'
+#!/usr/bin/env bash
+case " $* " in
+  *" get pod "*) echo "$FAKE_CONTAINERS" ;;
+  *" exec "*) printf '%s\n' $FAKE_IMAGES ;;
+  *" logs "*) echo "dockercontroller build log" ;;
+esac
+SH
+chmod +x "$TMP/bin2/kubectl"
+image() { # image <containers> <images> [package id]: pass or fail
+  (
+    export PATH="$TMP/bin2:$PATH" FAKE_CONTAINERS="$1" FAKE_IMAGES="$2"
+    NAMESPACE=fabric-org1
+    # shellcheck source=/dev/null
+    source "$SCRIPTS/channel-utils.sh"
+    check_chaincode_image fabric-peer0-org1-abc "${3:-cc-v1:abc123}"
+  ) >/dev/null 2>&1 && echo pass || echo fail
+}
+sidecar="fabric-peer docker-chaincodes"
+check "the built image passes" pass \
+  "$(image "$sidecar" "hyperledger/fabric-baseos dev-peer0.org1.luther.systems-cc-v1-abc123-ff00")"
+check "an upper-case label matches Fabric's lower-cased image" pass \
+  "$(image "$sidecar" "dev-peer0.org1.luther.systems-cc-v1-abc123-ff00" CC-v1:abc123)"
+check "no image for the package fails" fail \
+  "$(image "$sidecar" "hyperledger/fabric-baseos dev-peer0.org1.luther.systems-cc-v0-0ld000-ff00")"
+check "another package's image is not this one" fail \
+  "$(image "$sidecar" "dev-peer0.org1.luther.systems-cc-v1-abc1234-ff00")"
+check "a peer without the Docker sidecar is skipped" pass "$(image "fabric-peer" "")"
 
 [ "$FAILS" = 0 ] || { echo "$FAILS failed"; exit 1; }
 echo "all passed"

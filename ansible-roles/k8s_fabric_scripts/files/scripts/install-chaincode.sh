@@ -17,9 +17,18 @@ source "${BASH_SOURCE%/*}/channel-utils.sh"
 
 pod="$(select_first_cli_pod "$ORG" "$PEER_IDX")"
 
+# In-peer chaincode: check the peer really built the image, on a rerun
+# too (check_chaincode_image in channel-utils.sh says why).
+check_image() {
+	if [ "$EXTERNALCC" != "True" ] && [ "$CCAAS" != "True" ]; then
+		check_chaincode_image "$(select_peer_pods "$ORG" "$PEER_IDX" | head -n 1)" "$1"
+	fi
+}
+
 if ccid="$(chaincodePackageID "$pod" "$CC_NAME" "$CC_VERSION")"; then
 	echo "$ccid"
 	echo "${ORG} peer ${PEER_IDX} has already installed the chaincode" >&2
+	check_image "$ccid"
 	exit 0
 fi
 
@@ -74,9 +83,11 @@ if ! pod_exec "$pod" peer lifecycle chaincode install /tmp/chaincode.tar.gz; the
 	exit 1
 fi
 
-if ! chaincodePackageID "$pod" "$CC_NAME" "$CC_VERSION"; then
+if ! ccid="$(chaincodePackageID "$pod" "$CC_NAME" "$CC_VERSION")"; then
 	echo "Unable to find chaincode on peer" >&2
 	exit 1
 fi
+echo "$ccid"
+check_image "$ccid"
 
 echo "${ORG} peer ${PEER_IDX} has installed the chaincode" >&2
