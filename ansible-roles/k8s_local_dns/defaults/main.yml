@@ -1,0 +1,13 @@
+---
+# defaults file for k8s_local_dns
+
+# The domain of the Fabric node names, as in the crypto material
+# (orderer0.<domain>, peer0.org1.<domain>, ca.org1.<domain>).
+k8s_local_dns_domain_root: "{{ k8s_fabric_network_domain_root }}"
+# The orderer org's domain, when it differs from the peer orgs' domain root.
+k8s_local_dns_orderer_domain_root: "{{ k8s_fabric_network_orderer_domain_root | default('', true) or k8s_local_dns_domain_root }}"
+k8s_local_dns_orderer_namespace: "{{ k8s_fabric_orderer_namespace | default('fabric-orderer') }}"
+k8s_local_dns_cluster_domain: cluster.local
+# The ConfigMap k3s's CoreDNS imports: each <name>.override key is added to
+# the default server block (k3s docs, "CoreDNS customization").
+k8s_local_dns_configmap: coredns-custom

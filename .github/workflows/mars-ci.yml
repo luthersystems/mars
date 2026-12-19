@@ -99,6 +99,42 @@ jobs:
         env:
           FABRIC_BIN_CACHE: ${{ runner.temp }}/fabric-bin
         run: ./scripts/test-fabric3-upgrade.sh
+  # A Fabric network on a k3d cluster made by the roles in this checkout, as
+  # they make a deployed one (local/k3d, docs/local-k3d.md): 3 orderers, a
+  # CA, a peer, the channel and the substrate chaincode as a service. The
+  # other tests fake the cluster; this one runs the charts, the scripts and
+  # the chaincode lifecycle on a real one. The roles come from the checkout,
+  # mounted over the published image's (MARS_DEV_ROOT), so a role change is
+  # tested before a release carries it.
+  k3d-fabric:
+    name: fabric network on k3d
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      K3D_VERSION: v5.9.0
+      K3D_SHA256: 06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install k3d
+        run: |
+          curl -fsSLo k3d "https://github.com/k3d-io/k3d/releases/download/${K3D_VERSION}/k3d-linux-amd64"
+          echo "${K3D_SHA256}  k3d" | sha256sum -c -
+          sudo install -m 0755 k3d /usr/local/bin/k3d
+          rm k3d
+      - name: Bring the network up
+        run: ./local/k3d/k3d.sh up
+      - name: Check the network
+        run: ./local/k3d/k3d.sh check
+      # The roles must leave a running network alone on a second run.
+      - name: Run the roles again
+        run: ./local/k3d/k3d.sh fabric && ./local/k3d/k3d.sh check
+      - name: Show the cluster
+        if: failure()
+        run: |
+          ./local/k3d/k3d.sh kubectl get pods,pvc -A -o wide || true
+          ./local/k3d/k3d.sh kubectl get events -A --sort-by=.lastTimestamp | tail -n 50 || true
   build:
     name: ${{ matrix.image }} - ${{ matrix.arch }} docker build
     needs: changes
@@ -156,7 +192,7 @@ jobs:
     # then fails the gate below. A gate that did not run, or was skipped,
     # could count as passing for the required check.
     if: always()
-    needs: [changes, go-test, fabric3-upgrade, build]
+    needs: [changes, go-test, fabric3-upgrade, k3d-fabric, build]
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     steps:

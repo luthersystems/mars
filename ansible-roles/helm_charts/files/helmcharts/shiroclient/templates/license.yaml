@@ -4,7 +4,7 @@
 #
 apiVersion: v1
 data:
-  license.yaml: {{ .Values.substrate.license }}
+  license.yaml: {{ .Values.substrate.license | quote }}
 kind: Secret
 metadata:
   name: license-shiroclient

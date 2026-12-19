@@ -1,0 +1,33 @@
+---
+# A phylum on the network that fabric.yaml made, by the roles a deployed
+# network runs after the chaincode (sandbox-infrastructure-template
+# ansible/fabric_init.yaml): shiroclient_cli starts a shiroclient pod with the
+# phylum and the crypto material, and shiro_phylum_init installs the phylum
+# and puts it in service.
+#
+# Run it with `k3d.sh phylum ZIP [VERSION]`, which copies the phylum zip to
+# the work directory. With no license (k3d_substrate_license, the base64
+# license file, empty) the
+# shiroclient runs in substrate's demo mode, as the sandbox compose network
+# does: the network stops after 1,500 blocks or 7 days.
+
+- name: Phylum is installed and in service
+  hosts: tag_Component_bastion
+  gather_facts: true
+  vars:
+    k3d_phylum_version: "{{ lookup('env', 'K3D_PHYLUM_VERSION') }}"
+  roles:
+    - role: shiroclient_cli
+      shiroclient_cli_substrate_version: "{{ substrate_chaincode_version }}"
+      shiroclient_cli_phylum_name: "{{ k3d_phylum_name }}"
+      shiroclient_cli_phylum_version: "{{ k3d_phylum_version }}"
+      shiroclient_cli_license: "{{ k3d_substrate_license }}"
+      shiroclient_cli_demo_mode: "{{ not k3d_substrate_license }}"
+      shiroclient_cli_crypto_config: "{{ k8s_fabric_crypto_config }}"
+      shiroclient_cli_bootstrap_yaml:
+        environment: "{{ luther_env }}"
+        project_id: "{{ luther_project_id }}"
+      shiroclient_cli_phylum_zip_base64: "{{ lookup('file', '/work/phylum/phylum.zip') | b64encode }}"
+    - role: shiro_phylum_init
+      shiro_phylum_init_substrate_version: "{{ substrate_chaincode_version }}"
+      shiro_phylum_init_version: "{{ k3d_phylum_version }}"

@@ -12,6 +12,9 @@ shiroclient_cli_env_bucket: ""
 # shiroclient_cli_phylum_version: ""
 # shiroclient_cli_phylum_name: ""
 shiroclient_cli_license: ""
+# true: no license, substrate's demo mode (the chart's substrate.demoMode).
+# For local networks (local/k3d) only.
+shiroclient_cli_demo_mode: false
 shiroclient_cli_crypto_config: ""
 # Org domain whose user keys are kept; every other private key in
 # crypto-config is deleted. Empty keeps all keys.

@@ -1,0 +1,73 @@
+---
+# A Fabric network on a local k3d cluster, made by the same roles, in the same
+# order and with the same role settings as a deployed network
+# (luthersystems/sandbox-infrastructure-template ansible/dlt-provision.yaml):
+# orderers, CA, peers, then the channel and the substrate chaincode as a
+# service (CCaaS). Differences from AWS come from inventories/k3d, not from
+# here, so a change to a role is tested the way it runs in production.
+#
+# Run it with k3d.sh, which makes the cluster and the crypto material first.
+
+- name: Fabric names resolve inside the cluster
+  hosts: tag_Component_bastion
+  gather_facts: false
+  roles:
+    - k8s_local_dns
+
+- name: Orderers
+  hosts: tag_Component_bastion
+  gather_facts: true
+  vars:
+    is_fabric_upgrade: false
+  roles:
+    - role: k8s_fabric_orderer
+      k8s_fabric_orderer_separate_pvc: true
+      k8s_fabric_orderer_cluster_size: "{{ num_orderers }}"
+      k8s_fabric_orderer_azs: "{{ k8s_fabric_network_azs }}"
+      k8s_fabric_orderer_crypto_config: "{{ k8s_fabric_crypto_config }}"
+      k8s_fabric_orderer_crypto_config_secret_name: fabric-crypto-config
+      k8s_fabric_orderer_channel_artifacts: "{{ k8s_fabric_channel_artifacts }}"
+      k8s_fabric_orderer_channel_artifacts_configmap_name: fabric-channel-artifacts
+    - role: k8s_fabric_cli
+      k8s_fabric_cli_org: orderer
+      k8s_fabric_cli_msp: OrdererMSP
+      k8s_fabric_cli_org_size: "{{ num_orderers }}"
+      k8s_fabric_cli_docker_socket: ""
+      k8s_fabric_cli_azs: "{{ k8s_fabric_network_azs }}"
+      k8s_fabric_cli_chaincode_external: yes
+      k8s_fabric_cli_chaincode_docker: no
+      k8s_fabric_cli_crypto_config: "{{ k8s_fabric_crypto_config }}"
+      k8s_fabric_cli_crypto_config_secret_name: fabric-crypto-config
+      k8s_fabric_cli_channel_artifacts: "{{ k8s_fabric_channel_artifacts }}"
+      k8s_fabric_cli_channel_artifacts_configmap_name: fabric-channel-artifacts
+      k8s_fabric_cli_collections: "{{ k8s_fabric_collections }}"
+      k8s_fabric_cli_collections_configmap_name: fabric-collections
+
+- name: CA, peers and peer CLIs of each org
+  hosts: tag_Component_bastion
+  gather_facts: true
+  vars:
+    is_fabric_upgrade: false
+  tasks:
+    - name: Org is provisioned
+      include_tasks: org.yaml
+      loop: "{{ range(1, (num_orgs | int) + 1) | list }}"
+      loop_control:
+        loop_var: org_index
+
+- name: Channel and chaincode
+  hosts: tag_Component_bastion
+  gather_facts: true
+  roles:
+    - role: k8s_fabric_channel
+      k8s_fabric_channel_domain_root: "{{ k8s_fabric_network_domain_root }}"
+      k8s_fabric_orderer_cluster_size: "{{ num_orderers }}"
+      k8s_fabric_channel_orgs: "{{ k3d_fabric_orgs }}"
+    - role: k8s_fabric_chaincode
+      k8s_fabric_chaincode_name: com_luthersystems_chaincode_substrate01
+      k8s_fabric_chaincode_version: "{{ substrate_chaincode_version }}"
+      k8s_fabric_chaincode_domain_root: "{{ k8s_fabric_network_domain_root }}"
+      k8s_fabric_chaincode_endorsement_policy: "{{ k3d_fabric_endorsement_policy }}"
+      k8s_fabric_chaincode_ccaas: yes
+      k8s_fabric_chaincode_orgs: "{{ k3d_fabric_orgs }}"
+      k8s_fabric_chaincode_azs: "{{ k8s_fabric_network_azs }}"
