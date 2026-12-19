@@ -559,6 +559,16 @@ else
   echo "OK:   a peer without Docker chaincode starts at once"
 fi
 
+# A Fabric 2.5 peer cannot build in-peer chaincode through an http://
+# Docker endpoint (the deployment template says why): keep it tcp://.
+if peer_docker_render | grep -A1 -x "            - name: CORE_VM_ENDPOINT" |
+  grep -x "              value: tcp://localhost:2376" >/dev/null; then
+  echo "OK:   docker chaincode peer reaches Docker at tcp://localhost:2376"
+else
+  echo "FAIL: docker chaincode peer CORE_VM_ENDPOINT is not tcp://localhost:2376"
+  fail=1
+fi
+
 # fabric-peer tiered ledger storage (blockArchive): off by default; on, the
 # block-archiver sidecar runs archive-blocks from the snapshot archiver image
 # and the peer mounts the archive volume at the same path (the symlinks point

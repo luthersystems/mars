@@ -150,8 +150,14 @@ spec:
             - name: CORE_PEER_MSPCONFIGPATH
               value: /etc/hyperledger/fabric/msp
             {{- if .Values.dockerChaincode }}
+            # tcp://, not http://: the Docker client in Fabric 2.5 peers
+            # dials the endpoint's scheme as the network name when it
+            # attaches to a chaincode build container, so an http://
+            # endpoint fails every build there ("dial http: unknown network
+            # http"). With TLS on, the client turns tcp:// into https://,
+            # which Fabric 2.2 peers accept too.
             - name: CORE_VM_ENDPOINT
-              value: http://localhost:2376
+              value: tcp://localhost:2376
             - name: CORE_VM_DOCKER_TLS_ENABLED
               value: "true"
             - name: CORE_VM_DOCKER_TLS_CA_FILE
