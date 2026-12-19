@@ -386,10 +386,14 @@ spec:
             - name: buildpacks
               mountPath: /buildpacks
         {{- end }}
-        {{- if .Values.dockerChaincode }}
+        {{- if and .Values.dockerChaincode (not .Values.local) }}
         # chaincode-archive-bootstrap fetches the substrate archive once, at pod
         # start, so a new substrate version needs a pod restart. Substrate
         # upgrades already need downtime, so a syncing sidecar would gain nothing.
+        # Not in local mode: a local cluster has no S3 bucket or credentials,
+        # so the copy would fail and the peer would never start. A local
+        # network installs its packages from the deploy host instead
+        # (install-chaincode.sh), and the archives volume stays empty.
         - name: chaincode-archive-bootstrap
           image: "luthersystems/awscli:{{ .Values.awsCLIVersion }}"
           env:

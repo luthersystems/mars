@@ -18,9 +18,12 @@ use_collections_file "$pod"
 approvedByOrg() {
     POD=$1
 
-    # check whether this org has approved the chaincode
+    # check whether this org has approved the chaincode. The MSP ID goes in
+    # as a jq argument, not spliced into the filter: .approvals.az-deMSP
+    # parses as a subtraction, so an MSP ID with a hyphen made jq fail and
+    # the org look as if it had not approved.
     chaincodeApprovals "$POD" |
-        jq -er ".approvals.${MSP} == true"
+        jq -er --arg msp "$MSP" '.approvals[$msp] == true'
 }
 
 if ! package_id="$(chaincodePackageID "$pod" "$CC_NAME" "$CC_VERSION")"; then

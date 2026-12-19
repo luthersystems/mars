@@ -25,7 +25,9 @@ if [[ $? -ne 0 ]]; then
     exit 1
 fi
 
-if ! anchor_peers_set=$(jq -r ".channel_group.groups.Application.groups.${MSP}.values.AnchorPeers.value.anchor_peers | length" ${LOCAL_CONFIG_JSON}); then
+# The MSP ID goes in as a jq argument: spliced into the filter, an MSP ID
+# with a hyphen (az-deMSP) parses as a subtraction and jq fails.
+if ! anchor_peers_set=$(jq -r --arg msp "$MSP" '.channel_group.groups.Application.groups[$msp].values.AnchorPeers.value.anchor_peers | length' "${LOCAL_CONFIG_JSON}"); then
     echo "Error: Failed to parse JSON using jq" >&2
     exit 1
 fi

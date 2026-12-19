@@ -521,6 +521,28 @@ want_orderer_render "orderer admin port is not on the load balancer" no \
 want_orderer_render "orderer admin port follows adminPort" yes \
   "containerPort: 9053" deployment.yaml ${cp_on} --set channelParticipation.adminPort=9053
 
+# fabric-peer Docker chaincode fetches the substrate archive from S3 in an
+# init container. A local cluster (local=true) has no bucket or credentials,
+# so the copy would fail and the peer never start: local mode leaves it out.
+peer_docker_render() {
+  helm template fabric-peer0-org1 "${PEER_CHART}" \
+    --set serviceAccount.name=sa --set dlt.organization=org1 \
+    --set dlt.domain=example.com --set dlt.cryptoConfigSecret=crypto \
+    --set dockerChaincode=true "$@" 2>&1
+}
+if peer_docker_render | grep -x "        - name: chaincode-archive-bootstrap" >/dev/null; then
+  echo "OK:   docker chaincode peer fetches the substrate archive"
+else
+  echo "FAIL: docker chaincode peer has no chaincode-archive-bootstrap"
+  fail=1
+fi
+if peer_docker_render --set local=true | grep -e chaincode-archive-bootstrap -e "aws s3" >/dev/null; then
+  echo "FAIL: local docker chaincode peer still fetches from S3"
+  fail=1
+else
+  echo "OK:   local docker chaincode peer skips the S3 archive fetch"
+fi
+
 # fabric-peer tiered ledger storage (blockArchive): off by default; on, the
 # block-archiver sidecar runs archive-blocks from the snapshot archiver image
 # and the peer mounts the archive volume at the same path (the symlinks point
