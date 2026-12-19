@@ -81,3 +81,19 @@ k3d_phylum_name: app
 k3d_substrate_license: ""
 # The phylum init script's transaction timeouts (the peer role's default).
 k8s_fabric_peer_chaincode_invoke_timeout: 5s
+
+# Prometheus and Grafana (monitoring.yaml). No Amazon Managed Prometheus
+# workspace here, so no remote write: Grafana queries this Prometheus. A
+# week of samples on a small volume is plenty for a laptop network.
+k8s_prometheus_remote_write: false
+k8s_prometheus_extra_values:
+  server:
+    retention: 7d
+    persistentVolume:
+      size: 4Gi
+# The upstream grafana chart (Grafana 12.3, which gcx needs), the dashboards
+# mars ships, and the local admin password: the cluster is on the caller's
+# machine only.
+k3d_grafana_chart_version: 10.5.15
+k3d_grafana_dashboards_dir: /opt/grafana-dashboards
+k3d_grafana_admin_password: admin

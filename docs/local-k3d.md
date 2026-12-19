@@ -31,6 +31,8 @@ mars release carries roles and plays that match, and the image ships both
 - `fabric.yaml`: CoreDNS names, orderers, each org's CA, peers and CLIs, the
   channel, and the substrate chaincode as a service (CCaaS).
 - `phylum.yaml`: a phylum installed and put in service.
+- `monitoring.yaml`: Prometheus from the `prometheus` role, and Grafana 12
+  (the upstream chart) with the dashboards in `grafana-dashboards/`.
 - `local.yaml`: every difference from EKS, as values. No role branches on
   k3d; the roles' existing `mars_local` switch covers what is not a value.
 
@@ -53,6 +55,23 @@ The network's size, domain and versions come from the inventory
 fabric-network-builder runs the plays with (its
 `k3d/inventories/k3d/group_vars/all/env.yaml`, or an app repository's), in the
 keys ui-core writes for a deployed network.
+
+## Monitoring
+
+`monitoring.yaml` runs the `prometheus` role a deployed cluster runs, with
+`k8s_prometheus_remote_write: false`: no Amazon Managed Prometheus
+workspace, so Grafana queries this Prometheus directly. The peer, orderer,
+CA, chaincode, shiroclient and oracle Services carry `prometheus.io/scrape`,
+so the chart's own jobs scrape them, as on EKS, with cAdvisor for each pod's
+CPU and memory. `k8s_prometheus_extra_values` sets a 7-day retention on a
+small volume.
+
+Grafana stands in for Amazon Managed Grafana, which mars has no role for. It
+is Grafana 12 or later because gcx, Grafana's CLI for agents, needs it. Its
+default data source is Prometheus, which is what the dashboards query, and
+they load from `grafana-dashboards/` (`/opt/grafana-dashboards` in the image,
+or the checkout with `MARS_DEV_ROOT`), so a dashboard change can be checked
+locally before it ships.
 
 ## Demo mode
 
