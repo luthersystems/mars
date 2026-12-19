@@ -25,6 +25,14 @@ ssh-add -l
 If ssh-add doesn't print anything, it doesn't have you key.  Run `ssh-add`
 without arguments or point it to the appropriate key file in special cases.
 
+## A local Fabric network on k3d
+
+A Fabric network runs on a local k3d (k3s in Docker) cluster with the same
+roles and Helm charts that deploy our networks, so a role or chart can be
+debugged on a laptop. The plays and their local settings are in `local/k3d`;
+fabric-network-builder's `make k3d-up` makes the cluster and runs them. See
+[docs/local-k3d.md](docs/local-k3d.md).
+
 ## Terraform
 
 `plan`, `apply` and `destroy` accept repeated `--target` flags to target multiple resources:

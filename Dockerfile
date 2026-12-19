@@ -247,6 +247,10 @@ RUN ssh-keyscan -H bitbucket.org >> /etc/ssh/known_hosts && test -n "$(cat /etc/
 
 COPY ansible-roles /opt/ansible/roles
 COPY ansible-plugins /opt/ansible/plugins
+# The plays and local settings of the k3d network (docs/local-k3d.md).
+# fabric-network-builder's k3d/k3d.sh runs them from the image, so a local
+# network runs the plays of the same mars release as the roles.
+COPY local/k3d /opt/mars/local/k3d
 ENV ANSIBLE_LOOKUP_PLUGINS=/opt/ansible/plugins/lookup
 ENV ANSIBLE_FILTER_PLUGINS=/opt/ansible/plugins/filters
 ENV ANSIBLE_ROLES_PATH=/opt/ansible/roles

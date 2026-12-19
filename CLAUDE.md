@@ -109,6 +109,9 @@ MARS_SHELL=true mars <env>
 - `aws_lb_controller` - AWS load balancing (`alb_ingress_controller` only uninstalls the legacy v1 controller)
 - `bastion_init` - Bastion host setup
 
+### Local network (`local/k3d/`)
+- `local/k3d/fabric.yaml`, `phylum.yaml`, `monitoring.yaml` - a Fabric network (and a phylum, in demo mode, and Prometheus by the `prometheus` role with `k8s_prometheus_remote_write: false` plus Grafana 12 with `grafana-dashboards/`) on a local k3d cluster, by the roles and charts a deployed network runs and no others; `local.yaml` holds every local difference as values. The image ships them at `/opt/mars/local/k3d`. luthersystems/fabric-network-builder's `k3d/k3d.sh` makes the cluster and crypto material and runs them; CI job `k3d-fabric` runs that script with this checkout (`MARS_DEV_ROOT`, pinned `FNB_REF`) (docs/local-k3d.md)
+
 ### Ansible Plugins (`ansible-plugins/`)
 - `filter/dict_filters.py` - `dict_without_keys` filter
 - `filter/fabric_filters.py` - `luther_fabric_org_domain` for Fabric domains

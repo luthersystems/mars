@@ -27,6 +27,7 @@
       substrate:
         version: "{{shiroclient_cli_substrate_version}}"
         license: "{{ shiroclient_cli_license }}"
+        demoMode: "{{ shiroclient_cli_demo_mode | bool }}"
       aws:
         region: "{{shiroclient_cli_bucket_region}}"
         phylumBucket: "{{shiroclient_cli_phylum_bucket}}"

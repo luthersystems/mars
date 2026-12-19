@@ -1,6 +1,20 @@
 ---
 # tasks file for k8s_fabric_scripts
 
+# The roles run the scripts with their work directory as the current
+# directory. On a bastion the next task makes it, as the parent of the
+# scripts directory. With mars_local the scripts run from the roles where
+# they are (local/k3d), so make the work directory on its own. Tagged
+# always: each local run is a new mars container with no work directory, so
+# a run limited by --tags still needs it.
+- name: Scripts work directory exists
+  check_mode: false
+  file:
+    path: "{{k8s_fabric_scripts_workdir}}"
+    state: directory
+  tags: always
+  when: mars_local | default(false)
+
 - name: Scripts directory exists
   # Stages files on the deploy host only. Run it in check mode too, because
   # the cluster tasks after it read these files.
