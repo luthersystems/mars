@@ -118,7 +118,7 @@ jobs:
     env:
       K3D_VERSION: v5.9.0
       K3D_SHA256: 06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0
-      FNB_REF: FNB_REF_PLACEHOLDER
+      FNB_REF: 49935879f8e557a29e6185240b0a04bff9c02534
       MARS_DEV_ROOT: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
