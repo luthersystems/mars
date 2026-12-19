@@ -1,0 +1,46 @@
+---
+# What makes the roles run on a local k3d cluster instead of EKS. Each value
+# replaces an AWS default; the reason is beside it.
+
+# kubectl and helm are in the mars image, and KUBECONFIG points at the k3d
+# cluster (k3d.sh writes it). mars_local skips the EKS login and the binary
+# downloads, keeps chart files under /tmp/k8s, and turns off the charts'
+# zone nodeSelector and the PV label selectors on the claims: those select
+# volumes Terraform makes on AWS.
+mars_local: true
+kubectl_config_path: "{{ lookup('env', 'KUBECONFIG') }}"
+
+# The bastion runs the fabric scripts from /opt/hyperledger/fabric/scripts,
+# which k8s_fabric_scripts stages there. In local mode the role stages
+# nothing, so run them from the roles in the image (or the MARS_DEV checkout)
+# and keep the scripts' work files under the writable /tmp.
+k8s_fabric_scripts_dir: /opt/ansible/roles/k8s_fabric_scripts/files/scripts
+k8s_fabric_scripts_workdir: /tmp/fabric
+
+# k3s ships the local-path provisioner as its default storage class. gp2 is
+# an EBS class.
+k8s_fabric_peer_storage_class: local-path
+k8s_fabric_orderer_storage_class: local-path
+k8s_fabric_ca_storage_class: local-path
+
+# One node: no zones to spread across. The roles index these lists by
+# replica, so they need one entry per orderer and per peer.
+k8s_fabric_network_azs: ["", "", "", "", "", "", "", ""]
+
+# fabric-network-builder makes a channel genesis block and no system channel
+# (channel-artifacts/luther.block), so the orderers boot with the channel
+# participation API on and join the channel with osnadmin, as Fabric 3 does.
+k8s_fabric_orderer_channel_participation: true
+
+# The orgs of the network, in the shapes the channel and chaincode roles take,
+# derived from num_orgs and num_peers so that env.yaml stays the one place a
+# network size is set.
+k3d_fabric_orgs: >-
+  {%- set orgs = [] -%}
+  {%- for i in range(1, (num_orgs | int) + 1) -%}
+  {%- set _ = orgs.append({'name': 'org' ~ i, 'msp': 'Org' ~ i ~ 'MSP', 'peers': num_peers | int}) -%}
+  {%- endfor -%}
+  {{ orgs }}
+# Any one org's peer endorses, as in a deployed network of one org.
+k3d_fabric_endorsement_policy: >-
+  OR({%- for org in k3d_fabric_orgs -%}{{ '' if loop.first else ',' }}'{{ org.msp }}.member'{%- endfor -%})

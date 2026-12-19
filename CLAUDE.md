@@ -100,6 +100,7 @@ MARS_SHELL=true mars <env>
 - `k8s_fabric_peer`, `k8s_fabric_orderer` - Peer and orderer nodes
 - `k8s_fabric_channel`, `k8s_fabric_chaincode` - Channel and chaincode management
 - `k8s_fabric_cli`, `k8s_fabric_scripts` - CLI tools and utilities
+- `k8s_local_dns` - CoreDNS rewrites of the Fabric names on a local k3s/k3d cluster, where no external-dns publishes them (`local/k3d`, docs/local-k3d.md)
 - `k8s_fabric_version_guard` - Refuses an orderer or peer run that changes the running Fabric version unless `is_fabric_upgrade` is true (mars#348; test `scripts/test-fabric-version-guard.sh`)
 
 **Monitoring:**
@@ -108,6 +109,9 @@ MARS_SHELL=true mars <env>
 **Infrastructure:**
 - `aws_lb_controller` - AWS load balancing (`alb_ingress_controller` only uninstalls the legacy v1 controller)
 - `bastion_init` - Bastion host setup
+
+### Local network (`local/k3d/`)
+- `local/k3d/k3d.sh up|check|playbook|down` - a Fabric network on a k3d cluster, made by this checkout's roles from the mars image; CI job `k3d-fabric`. Local differences are variables in `local/k3d/inventories/k3d`, not role changes (docs/local-k3d.md)
 
 ### Ansible Plugins (`ansible-plugins/`)
 - `filter/dict_filters.py` - `dict_without_keys` filter
