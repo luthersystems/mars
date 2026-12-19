@@ -543,6 +543,22 @@ else
   echo "OK:   local docker chaincode peer skips the S3 archive fetch"
 fi
 
+# A Docker chaincode peer must not start before its dind sidecar has written
+# the Docker client certificates: the peer reads them once, and without them
+# its /healthz fails until the startup probe restarts it.
+if peer_docker_render | grep -F "until [ -f /docker-tls/client/cert.pem ]" >/dev/null; then
+  echo "OK:   docker chaincode peer waits for the Docker client certificates"
+else
+  echo "FAIL: docker chaincode peer starts without waiting for the Docker client certificates"
+  fail=1
+fi
+if peer_docker_render --set dockerChaincode=false | grep -F "docker-tls/client/cert.pem" >/dev/null; then
+  echo "FAIL: a peer without Docker chaincode waits for Docker certificates"
+  fail=1
+else
+  echo "OK:   a peer without Docker chaincode starts at once"
+fi
+
 # fabric-peer tiered ledger storage (blockArchive): off by default; on, the
 # block-archiver sidecar runs archive-blocks from the snapshot archiver image
 # and the peer mounts the archive volume at the same path (the symlinks point

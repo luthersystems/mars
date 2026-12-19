@@ -36,6 +36,12 @@ k8s_fabric_peer_storage_class: gp2
 # https://docs.luthersystems.com/deployment/peer-storage
 k8s_fabric_peer_volume_type_override: ""
 k8s_fabric_peer_dockerstorage_size: 10Gi
+# Storage class of the Docker storage claim (in-peer chaincode,
+# k8s_fabric_peer_chaincode_docker). The default is the class the claim has
+# always had (k8s_pvc's default); a local cluster sets its own, for example
+# k3s's local-path, since gp2-encrypted is an EBS class and the claim would
+# never bind.
+k8s_fabric_peer_dockerstorage_class: gp2-encrypted
 # Tiered ledger storage (the chart's blockArchive): a block-archiver sidecar
 # (fabric-snapshot-archiver archive-blocks, the same image and version as
 # k8s_fabric_peer_snapshot_archiver_version) moves sealed block files to a

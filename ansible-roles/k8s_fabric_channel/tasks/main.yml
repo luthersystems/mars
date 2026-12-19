@@ -19,6 +19,7 @@
   vars:
     extra_env_vars:
       FABRIC_DOMAIN: "{{k8s_fabric_channel_domain_root}}"
+      CHANNEL: "{{ k8s_fabric_channel_name | default('luther') }}"
       FABRIC_ORDERER_DOMAIN: "{{k8s_fabric_channel_orderer_domain_root}}"
       FABRIC_ORDERER_CLIENT_AUTH: "{{ k8s_fabric_orderer_client_auth | bool | lower }}"
       CHANNEL_PARTICIPATION: "{{ k8s_fabric_channel_participation | bool | lower }}"
@@ -35,6 +36,7 @@
   vars:
     extra_env_vars:
       FABRIC_DOMAIN: "{{k8s_fabric_channel_domain_root}}"
+      CHANNEL: "{{ k8s_fabric_channel_name | default('luther') }}"
       FABRIC_ORDERER_DOMAIN: "{{k8s_fabric_channel_orderer_domain_root}}"
       FABRIC_ORDERER_CLIENT_AUTH: "{{ k8s_fabric_orderer_client_auth | bool | lower }}"
   environment: "{{ kubectl_env | combine(extra_env_vars) }}"
@@ -50,6 +52,7 @@
   vars:
     extra_env_vars:
       FABRIC_DOMAIN: "{{k8s_fabric_channel_domain_root}}"
+      CHANNEL: "{{ k8s_fabric_channel_name | default('luther') }}"
       FABRIC_ORDERER_DOMAIN: "{{k8s_fabric_channel_orderer_domain_root}}"
       FABRIC_ORDERER_CLIENT_AUTH: "{{ k8s_fabric_orderer_client_auth | bool | lower }}"
   environment: "{{ kubectl_env | combine(extra_env_vars) }}"

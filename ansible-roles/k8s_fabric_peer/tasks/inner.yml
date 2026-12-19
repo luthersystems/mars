@@ -36,6 +36,7 @@
     k8s_pvc_component: fabric
     k8s_pvc_part_of: bcpeer
     k8s_pvc_storage_size: "{{k8s_fabric_peer_dockerstorage_size}}"
+    k8s_pvc_storage_class: "{{k8s_fabric_peer_dockerstorage_class}}"
   when: k8s_fabric_peer_separate_pvc and k8s_fabric_peer_chaincode_docker
 
 - name: Helm Chart is installed
@@ -142,7 +143,7 @@
       FABRIC_ORDERER_CLIENT_AUTH: "{{ k8s_fabric_orderer_client_auth | bool | lower }}"
       PAUSING_AT: peer
       WHICH: "{{ item }}"
-      CHANNEL: luther
+      CHANNEL: "{{ k8s_fabric_channel_name | default('luther') }}"
       ORDERERC: "{{ k8s_fabric_orderer_cluster_size }}"
       PEER_ORG: "{{ k8s_fabric_peer_org }}"
 
@@ -165,6 +166,6 @@
       FABRIC_DOMAIN: "{{k8s_fabric_peer_domain_root}}"
       FABRIC_ORDERER_DOMAIN: "{{k8s_fabric_peer_orderer_domain_root}}"
       WHICH: "{{ item }}"
-      CHANNEL: luther
+      CHANNEL: "{{ k8s_fabric_channel_name | default('luther') }}"
       PEER_ORG: "{{ k8s_fabric_peer_org }}"
       CHAINCODES: "{{ k8s_fabric_peer_upgrade_chaincodes | join(' ') }}"
