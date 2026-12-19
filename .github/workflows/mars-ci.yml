@@ -118,8 +118,11 @@ jobs:
     env:
       K3D_VERSION: v5.9.0
       K3D_SHA256: 06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0
-      FNB_REF: 49935879f8e557a29e6185240b0a04bff9c02534
+      FNB_REF: b22687c392912e6aab462738d5966f1cf282e75b
       MARS_DEV_ROOT: ${{ github.workspace }}
+      # A fixed image for Ansible, kubectl and helm, so the job tests this
+      # checkout's roles and plays and not whatever latest is that day.
+      MARS_IMAGE: luthersystems/mars:v0.152.0
     steps:
       # No token left in .git/config: the workspace is mounted into the
       # containers that k3d.sh, another repository's script, runs.
