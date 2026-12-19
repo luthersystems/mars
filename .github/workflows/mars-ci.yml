@@ -118,7 +118,7 @@ jobs:
     env:
       K3D_VERSION: v5.9.0
       K3D_SHA256: 06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0
-      FNB_REF: b22687c392912e6aab462738d5966f1cf282e75b
+      FNB_REF: 2ff60dce205eeb763e5aae7da2e00a11b4371cf0
       MARS_DEV_ROOT: ${{ github.workspace }}
       # A fixed image for Ansible, kubectl and helm, so the job tests this
       # checkout's roles and plays and not whatever latest is that day.
@@ -148,6 +148,21 @@ jobs:
       # The roles must leave a running network alone on a second run.
       - name: Run the roles again
         run: .fnb/k3d/k3d.sh fabric && .fnb/k3d/k3d.sh check
+      # monitoring.yaml: the prometheus role without remote write, and
+      # Grafana with this checkout's dashboards. Prometheus must reach the
+      # peer's and orderers' metrics, as it does on EKS.
+      - name: Prometheus and Grafana
+        run: |
+          .fnb/k3d/k3d.sh monitoring
+          .fnb/k3d/k3d.sh kubectl -n grafana rollout status deploy/grafana --timeout=180s
+          for i in $(seq 1 30); do
+            up="$(.fnb/k3d/k3d.sh kubectl -n prometheus exec deploy/prometheus-server -c prometheus-server -- \
+              wget -qO- 'http://localhost:9090/api/v1/query?query=count(up{app_kubernetes_io_component=~"bcpeer|bcord"}==1)')"
+            echo "$up"
+            echo "$up" | grep -q '"value":\[[^]]*,"[1-9]' && exit 0
+            sleep 10
+          done
+          exit 1
       - name: Show the cluster
         if: failure()
         run: |
