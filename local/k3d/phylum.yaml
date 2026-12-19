@@ -5,11 +5,11 @@
 # phylum and the crypto material, and shiro_phylum_init installs the phylum
 # and puts it in service.
 #
-# Run it with `k3d.sh phylum ZIP [VERSION]`, which copies the phylum zip to
-# the work directory. With no license (k3d_substrate_license, the base64
-# license file, empty) the
-# shiroclient runs in substrate's demo mode, as the sandbox compose network
-# does: the network stops after 1,500 blocks or 7 days.
+# fabric-network-builder's `k3d/k3d.sh phylum ZIP [VERSION]` runs it, after
+# it copies the phylum zip to the work directory. With no license
+# (k3d_substrate_license, the base64 license file, empty) the shiroclient
+# runs in substrate's demo mode, as the sandbox compose network does: the
+# network stops after 1,500 blocks or 7 days.
 
 - name: Phylum is installed and in service
   hosts: tag_Component_bastion

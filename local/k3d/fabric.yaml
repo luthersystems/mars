@@ -3,16 +3,22 @@
 # order and with the same role settings as a deployed network
 # (luthersystems/sandbox-infrastructure-template ansible/dlt-provision.yaml):
 # orderers, CA, peers, then the channel and the substrate chaincode as a
-# service (CCaaS). Differences from AWS come from inventories/k3d, not from
-# here, so a change to a role is tested the way it runs in production.
+# service (CCaaS). It calls only the roles a deployed network runs; the
+# differences from AWS are values in local.yaml, so a change to a role is
+# tested the way it runs in production.
 #
-# Run it with k3d.sh, which makes the cluster and the crypto material first.
+# luthersystems/fabric-network-builder's k3d/k3d.sh runs it, after it makes
+# the cluster and the crypto material (that repository's k3d/README.md).
 
+# On EKS, external-dns publishes the Fabric names (orderer0.<domain> and so
+# on) from the Services. A local cluster has no zone to publish to, so the
+# existing k8s_coredns_config role rewrites the names to the Services
+# (k8s_coredns_config_host_rewrites in local.yaml).
 - name: Fabric names resolve inside the cluster
   hosts: tag_Component_bastion
   gather_facts: false
   roles:
-    - k8s_local_dns
+    - k8s_coredns_config
 
 - name: Orderers
   hosts: tag_Component_bastion

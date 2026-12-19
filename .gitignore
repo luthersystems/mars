@@ -2,4 +2,3 @@ build
 .tmp/
 .firecrawl/
 /insideout-reverse-import
-/local/k3d/.work/

@@ -1,3 +1,0 @@
-# The local k3d network's work directory holds private keys and a
-# kubeconfig; keep it out of the image (Dockerfile copies local/k3d).
-local/k3d/.work

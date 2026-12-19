@@ -100,7 +100,6 @@ MARS_SHELL=true mars <env>
 - `k8s_fabric_peer`, `k8s_fabric_orderer` - Peer and orderer nodes
 - `k8s_fabric_channel`, `k8s_fabric_chaincode` - Channel and chaincode management
 - `k8s_fabric_cli`, `k8s_fabric_scripts` - CLI tools and utilities
-- `k8s_local_dns` - CoreDNS rewrites of the Fabric names on a local k3s/k3d cluster, where no external-dns publishes them (`local/k3d`, docs/local-k3d.md)
 - `k8s_fabric_version_guard` - Refuses an orderer or peer run that changes the running Fabric version unless `is_fabric_upgrade` is true (mars#348; test `scripts/test-fabric-version-guard.sh`)
 
 **Monitoring:**
@@ -111,7 +110,7 @@ MARS_SHELL=true mars <env>
 - `bastion_init` - Bastion host setup
 
 ### Local network (`local/k3d/`)
-- `local/k3d/k3d.sh up|phylum|check|playbook|down` - a Fabric network (and a phylum, in demo mode) on a k3d cluster, made by this checkout's roles from the mars image; CI job `k3d-fabric`. Local differences are variables in `local/k3d/inventories/k3d`, not role changes. The image ships `local/k3d` at `/opt/mars/local/k3d`, and `K3D_PROJECT` lets an app repo (sandbox `make k3d-up`) run its own plays on the network (docs/local-k3d.md)
+- `local/k3d/fabric.yaml`, `phylum.yaml` - a Fabric network (and a phylum, in demo mode) on a local k3d cluster, by the roles and charts a deployed network runs and no others; `local.yaml` holds every local difference as values. The image ships them at `/opt/mars/local/k3d`. luthersystems/fabric-network-builder's `k3d/k3d.sh` makes the cluster and crypto material and runs them; CI job `k3d-fabric` runs that script with this checkout (`MARS_DEV_ROOT`, pinned `FNB_REF`) (docs/local-k3d.md)
 
 ### Ansible Plugins (`ansible-plugins/`)
 - `filter/dict_filters.py` - `dict_without_keys` filter

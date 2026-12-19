@@ -27,9 +27,10 @@ without arguments or point it to the appropriate key file in special cases.
 
 ## A local Fabric network on k3d
 
-`local/k3d/k3d.sh up` makes a Fabric network on a local k3d (k3s in Docker)
-cluster with the same roles that make a deployed network, so a role change
-can be tried on a laptop before a cluster. See
+A Fabric network runs on a local k3d (k3s in Docker) cluster with the same
+roles and Helm charts that deploy our networks, so a role or chart can be
+debugged on a laptop. The plays and their local settings are in `local/k3d`;
+fabric-network-builder's `make k3d-up` makes the cluster and runs them. See
 [docs/local-k3d.md](docs/local-k3d.md).
 
 ## Terraform

@@ -1,12 +1,17 @@
 ---
 # What makes the roles run on a local k3d cluster instead of EKS. Each value
-# replaces an AWS default; the reason is beside it.
+# replaces an AWS default; the reason is beside it. The plays here call only
+# the roles a deployed network runs, so these values are the whole of the
+# difference. fabric-network-builder's k3d.sh copies this file into the
+# inventory it runs the plays with (its k3d/inventories/k3d, or an app
+# repository's); files of that inventory that sort after "generated"
+# override it.
 
 # kubectl and helm are in the mars image, and KUBECONFIG points at the k3d
-# cluster (k3d.sh writes it). mars_local skips the EKS login and the binary
-# downloads, keeps chart files under /tmp/k8s, and turns off the charts'
-# zone nodeSelector and the PV label selectors on the claims: those select
-# volumes Terraform makes on AWS.
+# cluster (fabric-network-builder's k3d.sh writes it). mars_local skips the
+# EKS login and the binary downloads, keeps chart files under /tmp/k8s, and
+# turns off the charts' zone nodeSelector and the PV label selectors on the
+# claims: those select volumes Terraform makes on AWS.
 mars_local: true
 kubectl_config_path: "{{ lookup('env', 'KUBECONFIG') }}"
 
@@ -26,6 +31,26 @@ k8s_fabric_ca_storage_class: local-path
 # One node: no zones to spread across. The roles index these lists by
 # replica, so they need one entry per orderer and per peer.
 k8s_fabric_network_azs: ["", "", "", "", "", "", "", ""]
+
+# Each Fabric node name to the Service its chart makes, for
+# k8s_coredns_config (fabric.yaml), derived from the network size so that
+# env.yaml stays the one place it is set.
+k3d_fabric_orderer_domain_root: "{{ k8s_fabric_network_orderer_domain_root | default('', true) or k8s_fabric_network_domain_root }}"
+k8s_coredns_config_host_rewrites: >-
+  {%- set r = [] -%}
+  {%- for i in range(num_orderers | int) -%}
+  {%- set _ = r.append({'query': 'orderer' ~ i ~ '.' ~ k3d_fabric_orderer_domain_root,
+                        'target': 'fabric-orderer' ~ i ~ '.fabric-orderer.svc.cluster.local'}) -%}
+  {%- endfor -%}
+  {%- for org in k3d_fabric_orgs -%}
+  {%- set _ = r.append({'query': 'ca.' ~ org.name ~ '.' ~ k8s_fabric_network_domain_root,
+                        'target': 'fabric-ca-' ~ org.name ~ '.fabric-' ~ org.name ~ '.svc.cluster.local'}) -%}
+  {%- for i in range(org.peers) -%}
+  {%- set _ = r.append({'query': 'peer' ~ i ~ '.' ~ org.name ~ '.' ~ k8s_fabric_network_domain_root,
+                        'target': 'fabric-peer' ~ i ~ '-' ~ org.name ~ '.fabric-' ~ org.name ~ '.svc.cluster.local'}) -%}
+  {%- endfor -%}
+  {%- endfor -%}
+  {{ r }}
 
 # fabric-network-builder makes a channel genesis block and no system channel
 # (channel-artifacts/luther.block), so the orderers boot with the channel
