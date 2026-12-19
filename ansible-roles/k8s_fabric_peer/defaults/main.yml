@@ -37,11 +37,13 @@ k8s_fabric_peer_storage_class: gp2
 k8s_fabric_peer_volume_type_override: ""
 k8s_fabric_peer_dockerstorage_size: 10Gi
 # Storage class of the Docker storage claim (in-peer chaincode,
-# k8s_fabric_peer_chaincode_docker). The default is the class the claim has
-# always had (k8s_pvc's default); a local cluster sets its own, for example
-# k3s's local-path, since gp2-encrypted is an EBS class and the claim would
-# never bind.
-k8s_fabric_peer_dockerstorage_class: gp2-encrypted
+# k8s_fabric_peer_chaincode_docker). Empty keeps what the claim has always
+# had: k8s_pvc_storage_class, from the inventory or k8s_pvc's gp2-encrypted
+# default. A claim's class can't change once it exists, so this must not
+# override an inventory's k8s_pvc_storage_class on an existing network. A
+# local cluster sets its own, for example k3s's local-path, since
+# gp2-encrypted is an EBS class and the claim would never bind.
+k8s_fabric_peer_dockerstorage_class: ""
 # Tiered ledger storage (the chart's blockArchive): a block-archiver sidecar
 # (fabric-snapshot-archiver archive-blocks, the same image and version as
 # k8s_fabric_peer_snapshot_archiver_version) moves sealed block files to a
@@ -145,7 +147,7 @@ k8s_fabric_peer_snapshot_archiver_schedule_peers: [0]
 k8s_fabric_peer_snapshot_archiver_cron: "0 2 * * *"
 k8s_fabric_peer_snapshot_archiver_keep_archives: 14
 k8s_fabric_peer_snapshot_archiver_timeout: 2h
-k8s_fabric_peer_snapshot_archiver_channel: luther
+k8s_fabric_peer_snapshot_archiver_channel: "{{ k8s_fabric_channel_name | default('luther') }}"
 
 k8s_fabric_peer_service_account_iam_role_arns: {}
 k8s_fabric_peer_service_account: default

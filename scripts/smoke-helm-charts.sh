@@ -543,10 +543,31 @@ else
   echo "OK:   local docker chaincode peer skips the S3 archive fetch"
 fi
 
+# The fabric-cli chart fetches the same archive the same way, and local mode
+# leaves its copy out too.
+cli_docker_render() {
+  helm template fabric-cli0-org1 "${CLI_CHART}" \
+    --set serviceAccount.name=sa --set dlt.organization=org1 \
+    --set dlt.domain=example.com --set dlt.cryptoConfigSecret=crypto \
+    --set dockerChaincode=true "$@" 2>&1
+}
+if cli_docker_render | grep -x "        - name: chaincode-archive-bootstrap" >/dev/null; then
+  echo "OK:   docker chaincode CLI fetches the substrate archive"
+else
+  echo "FAIL: docker chaincode CLI has no chaincode-archive-bootstrap"
+  fail=1
+fi
+if cli_docker_render --set local=true | grep -e chaincode-archive-bootstrap -e "/chaincodes/" >/dev/null; then
+  echo "FAIL: local docker chaincode CLI still fetches from S3"
+  fail=1
+else
+  echo "OK:   local docker chaincode CLI skips the S3 archive fetch"
+fi
+
 # A Docker chaincode peer must not start before its dind sidecar has written
 # the Docker client certificates: the peer reads them once, and without them
 # its /healthz fails until the startup probe restarts it.
-if peer_docker_render | grep -F "until [ -f /docker-tls/client/cert.pem ]" >/dev/null; then
+if peer_docker_render | grep -F "[ -s /docker-tls/client/ca.pem ]; do sleep 1; done" >/dev/null; then
   echo "OK:   docker chaincode peer waits for the Docker client certificates"
 else
   echo "FAIL: docker chaincode peer starts without waiting for the Docker client certificates"

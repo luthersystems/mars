@@ -18,7 +18,7 @@ k8s_fabric_upgrade_v3_step: upgrade
 k8s_fabric_upgrade_v3_dry_run: "{{ ansible_check_mode | default(false) }}"
 # The peer orgs whose CLI pods the checks use (heights, chaincode).
 k8s_fabric_upgrade_v3_peer_orgs: "{{ k8s_fabric_peer_org_names | default(['org1']) }}"
-k8s_fabric_upgrade_v3_channel: luther
+k8s_fabric_upgrade_v3_channel: "{{ k8s_fabric_channel_name | default('luther') }}"
 k8s_fabric_upgrade_v3_orderer_count: "{{ k8s_fabric_orderer_cluster_size | default(3) }}"
 k8s_fabric_upgrade_v3_orderer_namespace: fabric-orderer
 k8s_fabric_upgrade_v3_orderer_admin_port: "{{ k8s_fabric_orderer_admin_port | default(7053) }}"
