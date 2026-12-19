@@ -24,3 +24,9 @@ k8s_fabric_channel_participation: "{{ k8s_fabric_orderer_channel_participation |
 # The orderer count and namespace, for the osnadmin joins.
 k8s_fabric_channel_orderer_count: "{{ k8s_fabric_orderer_cluster_size | default('') }}"
 k8s_fabric_channel_orderer_namespace: "{{ k8s_fabric_orderer_namespace | default('fabric-orderer') }}"
+# The channel's name, which every fabric role passes its scripts as CHANNEL.
+# The roles read it with a default of luther (channel-utils.sh's), so it
+# needs no value here. Set it as a group var for a network whose channel has
+# another name, for example one made before mars whose chaincode calls other
+# chaincode on a channel it names (`mychannel`).
+# k8s_fabric_channel_name: luther

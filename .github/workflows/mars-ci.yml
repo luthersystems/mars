@@ -95,6 +95,10 @@ jobs:
       # helm stands in for the cluster.
       - name: Test the chaincode environment
         run: ./scripts/test-chaincode-env.sh
+      # The launch check after each upgraded peer and the per-chaincode
+      # collections file. A fake kubectl stands in for the cluster.
+      - name: Test the chaincode scripts
+        run: ./scripts/test-chaincode-scripts.sh
       - name: Test the upgrade path
         env:
           FABRIC_BIN_CACHE: ${{ runner.temp }}/fabric-bin

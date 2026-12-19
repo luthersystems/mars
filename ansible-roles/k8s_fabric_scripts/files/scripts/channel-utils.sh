@@ -78,6 +78,31 @@ pod_copy() {
 }
 
 
+# use_collections_file POD: when COLLECTIONS_FILE names a collections
+# config on the deploy host, copy it into POD and point COLLECTIONS_PATH at
+# the copy. The CLI pod mounts one collections file for the whole channel
+# (k8s_fabric_cli_collections), which fits a network whose chaincodes share
+# their collections. A channel whose chaincodes each have their own
+# collections sets k8s_fabric_chaincode_collections_file per chaincode
+# instead. Unset, nothing changes. The copy is named after the chaincode so
+# that two chaincodes' runs on the same pod never read each other's file.
+use_collections_file() {
+    if [ -z "${COLLECTIONS_FILE:-}" ]; then
+        return 0
+    fi
+    if [ ! -f "$COLLECTIONS_FILE" ]; then
+        echo "collections file $COLLECTIONS_FILE not found" >&2
+        exit 1
+    fi
+    local dest="/tmp/collections-${CC_NAME}.json"
+    if ! pod_copy "$1" "$COLLECTIONS_FILE" "$dest"; then
+        echo "Unable to copy collections file" >&2
+        exit 1
+    fi
+    COLLECTIONS_PATH="$dest"
+}
+
+
 pod_fetch() {
     pod="$1"
     shift
@@ -98,6 +123,59 @@ pod_container_exec() {
     shift 2
 
     kubectl -n "$NAMESPACE" exec "$pod" -c "$container" -- "$@"
+}
+
+# check_chaincode_image PEER_POD PACKAGE_ID [quiet]: for in-peer (Docker)
+# chaincode, fail unless the peer's Docker sidecar holds the image the peer
+# built for PACKAGE_ID. Why: a Fabric 2.5 peer builds the image with "pull
+# the parent image" always on and ignores the build's error stream, so a
+# build whose pull failed (a daemon that can't reach its registry) leaves no
+# image while `peer lifecycle chaincode install` still succeeds. Nothing
+# fails until the chaincode's first call, after the definition is
+# committed, as "No such image". The peer also remembers the failed build
+# until it restarts. A peer without the docker-chaincodes sidecar
+# (chaincode as a service, external builders) builds no image: skip it.
+# The docker CLI in the sidecar reaches its daemon on the default unix
+# socket, which the dind image serves beside the peer's TLS port. With
+# "quiet", a missing image only returns 1.
+check_chaincode_image() {
+    local peer="$1" ccid="$2" quiet="${3:-}" containers images name
+    if ! containers="$(kubectl -n "$NAMESPACE" get pod "$peer" -o jsonpath='{.spec.containers[*].name}')"; then
+        echo "Unable to read pod $peer" >&2
+        return 1
+    fi
+    case " $containers " in
+        *" docker-chaincodes "*) ;;
+        *) return 0 ;;
+    esac
+    if ! images="$(pod_container_exec "$peer" docker-chaincodes docker images --format '{{.Repository}}')"; then
+        echo "Unable to list the chaincode images of $peer" >&2
+        return 1
+    fi
+    # Fabric names the image dev-<peer>-<label>-<hash>-<name hash>, from
+    # the package ID <label>:<hash>, lower-cased.
+    name="-${ccid/:/-}-"
+    if grep -qiF -- "$name" <<<"$images"; then
+        return 0
+    fi
+    if [ -n "$quiet" ]; then
+        return 1
+    fi
+    cat >&2 <<EOF
+ERROR: peer $peer reports chaincode $ccid installed, but its Docker
+sidecar has no image for it, so the chaincode will fail at its first call
+with "No such image". On Fabric 2.5 the usual cause is a failed pull: the
+peer pulls its chaincode base image (fabric-baseos) on every build, even
+when the image is loaded, and ignores the failure. Check that the sidecar
+can pull it:
+  kubectl -n $NAMESPACE exec $peer -c docker-chaincodes -- docker pull hyperledger/fabric-baseos:<version>
+Then restart the peer (it remembers the failed build) and run the install
+again: it installs the package again, and the restarted peer builds it.
+The peer's last build messages:
+EOF
+    kubectl -n "$NAMESPACE" logs "$peer" -c fabric-peer --tail=2000 2>/dev/null |
+        grep -i -e dockercontroller -e "build" | tail -n 5 >&2 || true
+    return 1
 }
 
 chaincodePackageID() {
