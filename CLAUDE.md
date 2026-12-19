@@ -111,7 +111,7 @@ MARS_SHELL=true mars <env>
 - `bastion_init` - Bastion host setup
 
 ### Local network (`local/k3d/`)
-- `local/k3d/k3d.sh up|check|playbook|down` - a Fabric network on a k3d cluster, made by this checkout's roles from the mars image; CI job `k3d-fabric`. Local differences are variables in `local/k3d/inventories/k3d`, not role changes (docs/local-k3d.md)
+- `local/k3d/k3d.sh up|phylum|check|playbook|down` - a Fabric network (and a phylum, in demo mode) on a k3d cluster, made by this checkout's roles from the mars image; CI job `k3d-fabric`. Local differences are variables in `local/k3d/inventories/k3d`, not role changes. The image ships `local/k3d` at `/opt/mars/local/k3d`, and `K3D_PROJECT` lets an app repo (sandbox `make k3d-up`) run its own plays on the network (docs/local-k3d.md)
 
 ### Ansible Plugins (`ansible-plugins/`)
 - `filter/dict_filters.py` - `dict_without_keys` filter

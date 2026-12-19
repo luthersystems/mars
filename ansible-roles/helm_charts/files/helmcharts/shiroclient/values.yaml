@@ -126,6 +126,11 @@ substrate:
     region: eu-west-2
     bucket: luther-common-ln-common-external-s3-44lp
   license: ""
+  # true runs without a license, in substrate's demo mode (it stops the
+  # network after 1,500 blocks or 7 days), as the sandbox compose network does
+  # when it has no license file. For local networks only: a deployed network
+  # that forgot its license must fail, not run in demo mode.
+  demoMode: false
 
 ingress:
   enabled: false

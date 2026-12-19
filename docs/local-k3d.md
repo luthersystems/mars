@@ -57,16 +57,25 @@ to run when the size or domain changed since the material was made (run
 `down` first). A
 network of 2 orgs with 2 peers each also passes `up` and `check`.
 
-The network has no shiroclient, phylum or oracle: `shiro_phylum_init` needs
-a substrate license. A project that has one adds `shiroclient_cli` and
-`shiro_phylum_init` as `dlt-provision.yaml`'s `fabric_init.yaml` does.
+## A phylum
+
+`k3d.sh phylum ZIP [VERSION]` installs a phylum and puts it in service with
+`phylum.yaml`: the `shiroclient_cli` and `shiro_phylum_init` roles, as
+`fabric_init.yaml` runs them on a deployed network. With no license
+(`k3d_substrate_license`, the base64 license file, empty in
+`local.yaml`), the shiroclient runs in substrate's demo mode, as the sandbox
+compose network does without a license file: the network stops after 1,500
+blocks or 7 days. The shiroclient chart has a `substrate.demoMode` value
+(and `shiroclient_cli_demo_mode`) for this, off by default, so a deployed
+network that lost its license fails instead of running in demo mode.
 
 ## Running your own playbook
 
 `k3d.sh playbook FILE [FLAGS]` runs a playbook under `local/k3d` with the
 same inventory, cluster and crypto material, for example a test of a role
 change or an upgrade on the network that `up` made. FLAGS are mars's
-`ansible-playbook` flags (`-v`, `--tags`, `--limit`, `--check`); mars takes
+`ansible-playbook` flags (`-v`, `--check`; `--tags` skips the untagged
+kubectl setup the Fabric roles need, so it fails, as on a bastion); mars takes
 no `-e`, so set variables in the playbook. Plays target
 `tag_Component_bastion` (or `localhost`), as the deployed playbooks do.
 
@@ -76,6 +85,28 @@ By default the plays use this checkout's `ansible-roles` and
 own roles. `MARS_IMAGE` picks the image (default `luthersystems/mars:latest`).
 
 `k3d.sh kubectl ...` runs kubectl against the cluster.
+
+## From another repository
+
+An app repository runs its own services on the network with
+`K3D_PROJECT=<dir> k3d.sh ...`: `<dir>/inventories/k3d` is the inventory
+(its `group_vars/all/env.yaml` sets the network, as here), and
+`playbook F` runs `<dir>/F`. `fabric` and `phylum` still run this
+directory's playbooks, mounted at `/mars-k3d`. The project gets this
+inventory's `local.yaml` with the crypto material, in
+`group_vars/all/generated/` (commit that directory with a README, as here);
+its own `group_vars/all` files that sort after `generated` override it.
+
+The image has a copy of this directory at `/opt/mars/local/k3d`, so a
+repository takes the one of the mars release it pins:
+
+```sh
+docker run --rm --entrypoint tar luthersystems/mars:$V -C /opt/mars/local/k3d -c . | tar -x -C build/mars-k3d
+```
+
+A copy outside a mars checkout uses the image's roles. luthersystems/sandbox
+(`make k3d-up`, `k3d.mk`) is the example: it adds its gateway and oracle
+with the umbrella role.
 
 ## In a container
 

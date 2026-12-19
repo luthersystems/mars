@@ -44,3 +44,10 @@ k3d_fabric_orgs: >-
 # Any one org's peer endorses, as in a deployed network of one org.
 k3d_fabric_endorsement_policy: >-
   OR({%- for org in k3d_fabric_orgs -%}{{ '' if loop.first else ',' }}'{{ org.msp }}.member'{%- endfor -%})
+
+# phylum.yaml: the phylum's name, and the base64 of a substrate license file.
+# With no license the shiroclient runs in substrate's demo mode.
+k3d_phylum_name: app
+k3d_substrate_license: ""
+# The phylum init script's transaction timeouts (the peer role's default).
+k8s_fabric_peer_chaincode_invoke_timeout: 5s
