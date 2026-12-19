@@ -18,7 +18,7 @@ source "${BASH_SOURCE%/*}/channel-utils.sh"
 pod="$(select_first_cli_pod "$ORG" "$PEER_IDX")"
 
 # check_image IDS [quiet]: for in-peer chaincode, check that the peer
-# really built an image for each package ID in IDS, one per line
+# really built an image for this script's package among IDS, one per line
 # (check_chaincode_image in channel-utils.sh says why). The peer is its
 # Running pod, so a rerun just after a restart doesn't read the old pod.
 check_image() {
@@ -33,8 +33,11 @@ check_image() {
 		echo "No running peer pod for ${ORG} peer ${PEER_IDX}" >&2
 		return 1
 	fi
+	# Only the package this script installs, labelled NAME-VERSION:
+	# chaincodePackageID also matches NAME_VERSION, a label another
+	# installer may have left, whose image is not this run's concern.
 	while read -r id; do
-		[ -n "$id" ] || continue
+		[[ "$id" == "${CC_NAME}-${CC_VERSION}:"* ]] || continue
 		check_chaincode_image "$peer" "$id" "${2:-}" || return 1
 	done <<<"$1"
 }
