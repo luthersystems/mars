@@ -125,10 +125,13 @@ spec:
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
       initContainers:
-        {{- if .Values.dockerChaincode }}
+        {{- if and .Values.dockerChaincode (not .Values.local) }}
         # chaincode-archive-bootstrap fetches the substrate archive once, at pod
         # start, so a new substrate version needs a pod restart. Substrate
         # upgrades already need downtime, so a syncing sidecar would gain nothing.
+        # A local cluster (local=true) has no bucket or credentials, so the
+        # copy would fail and the CLI never start; as in the fabric-peer
+        # chart, it installs its packages from the deploy host instead.
         - name: chaincode-archive-bootstrap
           image: "luthersystems/awscli:{{ .Values.awsCLIVersion }}"
           env:

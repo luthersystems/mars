@@ -15,6 +15,7 @@
   vars:
     extra_env_vars:
       FABRIC_DOMAIN: "{{k8s_fabric_chaincode_domain_root}}"
+      CHANNEL: "{{ k8s_fabric_channel_name | default('luther') }}"
       FABRIC_ORDERER_DOMAIN: "{{k8s_fabric_chaincode_orderer_domain_root}}"
       FABRIC_ORDERER_CLIENT_AUTH: "{{ k8s_fabric_orderer_client_auth | bool | lower }}"
   environment: "{{ kubectl_env | combine(extra_env_vars) }}"
@@ -53,6 +54,7 @@
   vars:
     extra_env_vars:
       FABRIC_DOMAIN: "{{k8s_fabric_chaincode_domain_root}}"
+      CHANNEL: "{{ k8s_fabric_channel_name | default('luther') }}"
       FABRIC_ORDERER_DOMAIN: "{{k8s_fabric_chaincode_orderer_domain_root}}"
       FABRIC_ORDERER_CLIENT_AUTH: "{{ k8s_fabric_orderer_client_auth | bool | lower }}"
   environment: "{{ kubectl_env | combine(extra_env_vars) }}"
@@ -157,8 +159,10 @@
   vars:
     extra_env_vars:
       FABRIC_DOMAIN: "{{k8s_fabric_chaincode_domain_root}}"
+      CHANNEL: "{{ k8s_fabric_channel_name | default('luther') }}"
       FABRIC_ORDERER_DOMAIN: "{{k8s_fabric_chaincode_orderer_domain_root}}"
       FABRIC_ORDERER_CLIENT_AUTH: "{{ k8s_fabric_orderer_client_auth | bool | lower }}"
+      COLLECTIONS_FILE: "{{ k8s_fabric_chaincode_collections_file }}"
   environment: "{{ kubectl_env | combine(extra_env_vars) }}"
   when: not committed | bool
   loop: "{{ k8s_fabric_chaincode_orgs }}"
@@ -180,8 +184,10 @@
   vars:
     extra_env_vars:
       FABRIC_DOMAIN: "{{k8s_fabric_chaincode_domain_root}}"
+      CHANNEL: "{{ k8s_fabric_channel_name | default('luther') }}"
       FABRIC_ORDERER_DOMAIN: "{{k8s_fabric_chaincode_orderer_domain_root}}"
       FABRIC_ORDERER_CLIENT_AUTH: "{{ k8s_fabric_orderer_client_auth | bool | lower }}"
+      COLLECTIONS_FILE: "{{ k8s_fabric_chaincode_collections_file }}"
   environment: "{{ kubectl_env | combine(extra_env_vars) }}"
   when: not committed | bool
   register: approval_script
@@ -201,8 +207,10 @@
   vars:
     extra_env_vars:
       FABRIC_DOMAIN: "{{k8s_fabric_chaincode_domain_root}}"
+      CHANNEL: "{{ k8s_fabric_channel_name | default('luther') }}"
       FABRIC_ORDERER_DOMAIN: "{{k8s_fabric_chaincode_orderer_domain_root}}"
       FABRIC_ORDERER_CLIENT_AUTH: "{{ k8s_fabric_orderer_client_auth | bool | lower }}"
+      COLLECTIONS_FILE: "{{ k8s_fabric_chaincode_collections_file }}"
   environment: "{{ kubectl_env | combine(extra_env_vars) }}"
   when: not committed | bool
   ignore_errors: true
@@ -234,8 +242,10 @@
   vars:
     extra_env_vars:
       FABRIC_DOMAIN: "{{k8s_fabric_chaincode_domain_root}}"
+      CHANNEL: "{{ k8s_fabric_channel_name | default('luther') }}"
       FABRIC_ORDERER_DOMAIN: "{{k8s_fabric_chaincode_orderer_domain_root}}"
       FABRIC_ORDERER_CLIENT_AUTH: "{{ k8s_fabric_orderer_client_auth | bool | lower }}"
+      COLLECTIONS_FILE: "{{ k8s_fabric_chaincode_collections_file }}"
   environment: "{{ kubectl_env | combine(extra_env_vars) }}"
   when:
     - not committed
@@ -263,8 +273,10 @@
     external_orgs: "{{ k8s_fabric_chaincode_external_orgs | json_query('[*].domain') | list }}"
     extra_env_vars:
       FABRIC_DOMAIN: "{{k8s_fabric_chaincode_domain_root}}"
+      CHANNEL: "{{ k8s_fabric_channel_name | default('luther') }}"
       FABRIC_ORDERER_DOMAIN: "{{k8s_fabric_chaincode_orderer_domain_root}}"
       FABRIC_ORDERER_CLIENT_AUTH: "{{ k8s_fabric_orderer_client_auth | bool | lower }}"
+      COLLECTIONS_FILE: "{{ k8s_fabric_chaincode_collections_file }}"
   environment: "{{ kubectl_env | combine(extra_env_vars) }}"
   when: not committed | bool
   register: commit_result
@@ -280,6 +292,7 @@
   vars:
     extra_env_vars:
       FABRIC_DOMAIN: "{{k8s_fabric_chaincode_domain_root}}"
+      CHANNEL: "{{ k8s_fabric_channel_name | default('luther') }}"
       FABRIC_ORDERER_DOMAIN: "{{k8s_fabric_chaincode_orderer_domain_root}}"
       FABRIC_ORDERER_CLIENT_AUTH: "{{ k8s_fabric_orderer_client_auth | bool | lower }}"
   environment: "{{ kubectl_env | combine(extra_env_vars) }}"

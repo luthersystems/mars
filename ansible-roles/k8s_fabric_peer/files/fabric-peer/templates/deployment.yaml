@@ -67,7 +67,22 @@ spec:
         - name: {{ .Chart.Name }}
           image: "{{ .Values.image.repository }}:{{ .Values.global.hyperledger.fabricVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          {{- if .Values.startService }}
+          {{- if and .Values.startService .Values.dockerChaincode }}
+          # The peer reads the Docker client certificates once, at start,
+          # and the dind sidecar writes them only once it is up. A peer that
+          # starts first never reaches Docker: its /healthz fails until the
+          # startup probe restarts it, about 5 minutes later, which is also
+          # Helm's wait. So wait for the certificates first: all three, and
+          # not empty, since the sidecar writes key.pem, then cert.pem, and
+          # copies ca.pem last.
+          command:
+            - /bin/sh
+            - -c
+            - |
+              until [ -s /docker-tls/client/key.pem ] && [ -s /docker-tls/client/cert.pem ] &&
+                [ -s /docker-tls/client/ca.pem ]; do sleep 1; done
+              exec peer node start
+          {{- else if .Values.startService }}
           args:
             - peer
             - node
@@ -138,8 +153,14 @@ spec:
             - name: CORE_PEER_MSPCONFIGPATH
               value: /etc/hyperledger/fabric/msp
             {{- if .Values.dockerChaincode }}
+            # tcp://, not http://: the Docker client in Fabric 2.5 peers
+            # dials the endpoint's scheme as the network name when it
+            # attaches to a chaincode build container, so an http://
+            # endpoint fails every build there ("dial http: unknown network
+            # http"). With TLS on, the client turns tcp:// into https://,
+            # which Fabric 2.2 peers accept too.
             - name: CORE_VM_ENDPOINT
-              value: http://localhost:2376
+              value: tcp://localhost:2376
             - name: CORE_VM_DOCKER_TLS_ENABLED
               value: "true"
             - name: CORE_VM_DOCKER_TLS_CA_FILE
@@ -386,10 +407,14 @@ spec:
             - name: buildpacks
               mountPath: /buildpacks
         {{- end }}
-        {{- if .Values.dockerChaincode }}
+        {{- if and .Values.dockerChaincode (not .Values.local) }}
         # chaincode-archive-bootstrap fetches the substrate archive once, at pod
         # start, so a new substrate version needs a pod restart. Substrate
         # upgrades already need downtime, so a syncing sidecar would gain nothing.
+        # Not in local mode: a local cluster has no S3 bucket or credentials,
+        # so the copy would fail and the peer would never start. A local
+        # network installs its packages from the deploy host instead
+        # (install-chaincode.sh), and the archives volume stays empty.
         - name: chaincode-archive-bootstrap
           image: "luthersystems/awscli:{{ .Values.awsCLIVersion }}"
           env:
