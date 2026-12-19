@@ -6,3 +6,10 @@
 #   query:  The requested dns name
 #   target: The (internal) dns name matching the query
 k8s_coredns_config_host_rewrites: []
+
+# k8s_coredns_config_node_hosts is the path, inside the CoreDNS pod, of a hosts
+# file to answer from before the cluster names. Empty (the default) leaves it
+# out, as on EKS. k3s mounts its node names and host.k3d.internal at
+# /etc/coredns/NodeHosts and its own Corefile answers from it; this role
+# replaces that Corefile, so a k3s cluster sets the path to keep those names.
+k8s_coredns_config_node_hosts: ""

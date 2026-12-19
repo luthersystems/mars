@@ -16,6 +16,15 @@
   gather_facts: true
   vars:
     k3d_phylum_version: "{{ lookup('env', 'K3D_PHYLUM_VERSION') }}"
+  pre_tasks:
+    # fabric-network-builder's k3d.sh always sets it (a local-<time> default
+    # when VERSION is left out). Run any other way, an empty version would
+    # reach shiro_phylum_init, which then needs shiro_phylum_version, a
+    # setting of deployed networks only, and fails far from the cause.
+    - name: The phylum version is set
+      ansible.builtin.assert:
+        that: k3d_phylum_version | length > 0
+        fail_msg: Set K3D_PHYLUM_VERSION, or run fabric-network-builder's k3d/k3d.sh phylum ZIP [VERSION].
   roles:
     - role: shiroclient_cli
       shiroclient_cli_substrate_version: "{{ substrate_chaincode_version }}"

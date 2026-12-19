@@ -121,12 +121,17 @@ jobs:
       FNB_REF: 49935879f8e557a29e6185240b0a04bff9c02534
       MARS_DEV_ROOT: ${{ github.workspace }}
     steps:
+      # No token left in .git/config: the workspace is mounted into the
+      # containers that k3d.sh, another repository's script, runs.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: luthersystems/fabric-network-builder
           ref: ${{ env.FNB_REF }}
           path: .fnb
+          persist-credentials: false
       - name: Install k3d
         run: |
           bin="${RUNNER_TEMP}/k3d"

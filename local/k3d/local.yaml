@@ -29,8 +29,13 @@ k8s_fabric_orderer_storage_class: local-path
 k8s_fabric_ca_storage_class: local-path
 
 # One node: no zones to spread across. The roles index these lists by
-# replica, so they need one entry per orderer and per peer.
-k8s_fabric_network_azs: ["", "", "", "", "", "", "", ""]
+# replica, so they need one entry per orderer and per peer; sized from
+# env.yaml so that a bigger network needs no change here.
+k8s_fabric_network_azs: "{{ [''] * ([num_orderers | int, num_peers | int] | max) }}"
+
+# k3s's own Corefile answers host.k3d.internal and the node names from this
+# file. k8s_coredns_config replaces that Corefile, so keep the file in it.
+k8s_coredns_config_node_hosts: /etc/coredns/NodeHosts
 
 # Each Fabric node name to the Service its chart makes, for
 # k8s_coredns_config (fabric.yaml), derived from the network size so that
