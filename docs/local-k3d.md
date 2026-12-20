@@ -42,7 +42,7 @@ mars release carries roles and plays that match, and the image ships both
 | Fabric scripts staged on the bastion | run from the roles | `k8s_fabric_scripts_dir` |
 | gp2 volumes that Terraform makes, bound by label | k3s's local-path class, no label selectors | `k8s_fabric_*_storage_class`, `mars_local` |
 | Pods pinned to zones | one node, no zone nodeSelector | `k8s_fabric_network_azs`, `mars_local` |
-| external-dns publishes `orderer0.<domain>` etc. | `k8s_coredns_config` rewrites the names to the Services, and keeps k3s's node hosts file | `k8s_coredns_config_host_rewrites`, `k8s_coredns_config_node_hosts` |
+| external-dns publishes `orderer0.<domain>` etc. | `k8s_coredns_config` rewrites the names to the Services, keeps k3s's node hosts file, and rolls CoreDNS so the orderers that start next can resolve them | `k8s_coredns_config_host_rewrites`, `k8s_coredns_config_node_hosts`, `k8s_coredns_config_restart` |
 | A substrate license | substrate's demo mode | `k3d_substrate_license: ""` |
 
 k3s writes its own CoreDNS Corefile back when the server starts, which would
