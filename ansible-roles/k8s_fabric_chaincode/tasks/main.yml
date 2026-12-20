@@ -45,8 +45,9 @@
       - "{{ item.1 }}" # peer index
       - "{{ k8s_fabric_chaincode_name }}"
       - "{{ k8s_fabric_chaincode_version }}"
-      # e.g. substrate-2-164-0
-      - "substrate-{{ cc_dash_ver }}"
+      # The label of the external package, which names the chaincode
+      # server's Service (connection.json), e.g. substrate-2-164-0.
+      - "{{ k8s_fabric_chaincode_service_prefix }}-{{ cc_dash_ver }}"
       - "2016-01-01T00:00:00Z" # PLT-220: deterministic timestamp
       - "{{ k8s_fabric_chaincode_external }}"
       - "{{ k8s_fabric_chaincode_ccaas }}"
@@ -104,14 +105,14 @@
 - name: External chaincode is installed
   kubernetes.core.helm:
     chart_ref: "{{k8s_fabric_chaincode_helm_chart_path}}"
-    name: "substrate-{{ cc_dash_ver }}-peer{{ item.1 }}"
+    name: "{{ k8s_fabric_chaincode_service_prefix }}-{{ cc_dash_ver }}-peer{{ item.1 }}"
     namespace: "fabric-{{ item.0 }}"
     wait: true
     values:
       image:
         version: "{{k8s_fabric_chaincode_version}}"
       service:
-        name: "substrate-{{ cc_dash_ver }}-peer{{ item.1 }}"
+        name: "{{ k8s_fabric_chaincode_service_prefix }}-{{ cc_dash_ver }}-peer{{ item.1 }}"
       # Check mode skips "Install chaincode on peers", so it has no
       # package ID to show. Use a marker there so the helm dry run still
       # runs; a real run keeps failing when the ID is missing.
@@ -321,5 +322,17 @@
     namespace: "{{ item.metadata.namespace }}"
     wait: true
   environment: "{{ kubectl_env }}"
-  loop: "{{ chaincodes.resources }}"
-  when: k8s_fabric_chaincode_external or k8s_fabric_chaincode_ccaas
+  loop: "{{ chaincodes.resources | default([]) }}"
+  loop_control:
+    label: "{{ item.metadata.namespace }}/{{ item.metadata.name }}"
+  # Only this chaincode's servers: <prefix>-<version>-peer<N>, rebuilt from
+  # each Service's own version label. The lookup finds every chaincode
+  # server not at this version, and on a channel with several chaincodes
+  # (each with its own prefix) another chaincode's server at an older
+  # version still serves that chaincode's committed definition: removing it
+  # would stop that chaincode until its own upgrade. The rebuilt name also
+  # keeps the default prefix from matching a longer one, so substrate does
+  # not take substrate-orders's servers.
+  when:
+    - k8s_fabric_chaincode_external or k8s_fabric_chaincode_ccaas
+    - item.metadata.name is match('^' ~ (k8s_fabric_chaincode_service_prefix | regex_escape) ~ '-' ~ (item.metadata.labels['app.kubernetes.io/version'] | replace('.', '-') | lower | regex_escape) ~ '-peer[0-9]+$')

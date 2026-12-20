@@ -4,7 +4,9 @@
 #
 # Runs the tasks of the k8s_fabric_chaincode role that check
 # k8s_fabric_chaincode_gomemlimit and install the external chaincode's Helm
-# release, and checks the environment the release gives the chaincode.
+# release, and checks the environment the release gives the chaincode, the
+# names of its releases (k8s_fabric_chaincode_service_prefix), and which
+# servers of older versions the role removes.
 #
 # The setting is the chaincode's soft memory limit (GOMEMLIMIT), which makes
 # substrate's chaincode use a cheaper GC setting
@@ -39,7 +41,9 @@ check() { # check <name> <want> <got>
 
 # fake_module <collection path> <name>: a module that accepts any argument
 # and changes nothing. Called with a name argument, as helm is, it writes
-# its arguments to $FAKE_SAVE_DIR/<name>.json. Ansible loads the module of
+# its arguments to $FAKE_SAVE_DIR/<name>.json. It returns the resources in
+# the JSON file $FAKE_RESOURCES when that is set (what k8s_info finds), and
+# none otherwise. Ansible loads the module of
 # each task in the play, also of the tasks it skips, so each module that the
 # role or its dependencies name needs one.
 fake_module() {
@@ -60,7 +64,11 @@ def main():
         path = os.path.join(os.environ["FAKE_SAVE_DIR"], module.params["name"] + ".json")
         with open(path, "w") as f:
             json.dump(module.params, f)
-    module.exit_json(changed=False, resources=[])
+    resources = []
+    if os.environ.get("FAKE_RESOURCES"):
+        with open(os.environ["FAKE_RESOURCES"]) as f:
+            resources = json.load(f)
+    module.exit_json(changed=False, resources=resources)
 
 
 if __name__ == "__main__":
@@ -114,8 +122,8 @@ run() {
     ANSIBLE_LOCALHOST_WARNING=false \
     FAKE_SAVE_DIR="$TMP/helm" \
     ansible-playbook -i "$TMP/inventory.ini" "$TMP/chaincode.yml" \
-    --tags prepare_chaincode_upgrade \
-    --start-at-task "Chaincode GOMEMLIMIT is valid" \
+    --tags "${RUN_TAGS:-prepare_chaincode_upgrade}" \
+    --start-at-task "${RUN_START:-Chaincode GOMEMLIMIT is valid}" \
     "${args[@]}" >"$TMP/out" 2>&1 || rc=$?
   echo "$rc"
 }
@@ -189,6 +197,44 @@ for bad in '"1536Mi"' '"1.5GiB"' '"1536mib"' '"Off"' '"0"' '"0MiB"' '"-1"' \
   check "refused: $bad says what to set" yes "$(has 'Set a byte count above zero')"
   check "refused: $bad before helm" 0 "$(releases)"
 done
+
+# The servers' names. Two chaincodes at one version in one org must get a
+# release each (k8s_fabric_chaincode_service_prefix says why), and the
+# default must keep the names a running network already has.
+check "the play runs with a prefix" 0 "$(run k8s_fabric_chaincode_service_prefix=substrate-orders)"
+check "prefix: peer0's release is named by it" yes \
+  "$([ -f "$TMP/helm/substrate-orders-2-300-0-peer0.json" ] && echo yes || echo no)"
+check "prefix: no release under the default name" "<no release>" "$(env_of "$REL0" GOMEMLIMIT)"
+check "prefix: the Service is named as the release" '"substrate-orders-2-300-0-peer1"' "$(
+  python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["values"]["service"]["name"]))' \
+    "$TMP/helm/substrate-orders-2-300-0-peer1.json"
+)"
+
+# Removing the servers of older versions. k8s_info finds every chaincode
+# Service not at this version, in every namespace; the role must remove
+# only this chaincode's: those named <prefix>-<their version>-peer<N>.
+svc() { # svc <name> <version>: a Service as k8s_info returns it
+  printf '{"metadata": {"name": "%s", "namespace": "fabric-org1", "labels": {"app.kubernetes.io/instance": "%s", "app.kubernetes.io/version": "%s"}}}' "$1" "$1" "$2"
+}
+printf '[%s, %s, %s, %s]\n' \
+  "$(svc substrate-2-299-0-peer0 2.299.0)" \
+  "$(svc substrate-orders-2-299-0-peer0 2.299.0)" \
+  "$(svc substrate-invoices-v2-299-0-peer0 v2.299.0)" \
+  "$(svc substrate-orders-other-peer0 2.299.0)" >"$TMP/services.json"
+removed() { find "$TMP/helm" -name '*.json' -exec basename {} .json \; | sort | tr '\n' ' ' | sed 's/ $//'; }
+export FAKE_RESOURCES="$TMP/services.json"
+check "the removal runs" 0 "$(RUN_TAGS=all RUN_START="Look up unused chaincodes" run)"
+check "default prefix: removes only its own old server" "substrate-2-299-0-peer0" "$(removed)"
+check "the removal runs with a prefix" 0 \
+  "$(RUN_TAGS=all RUN_START="Look up unused chaincodes" run k8s_fabric_chaincode_service_prefix=substrate-orders)"
+check "prefix: removes only that chaincode's old server" "substrate-orders-2-299-0-peer0" "$(removed)"
+check "the removal runs with a v version" 0 \
+  "$(RUN_TAGS=all RUN_START="Look up unused chaincodes" run k8s_fabric_chaincode_service_prefix=substrate-invoices)"
+check "prefix: a v version is matched as the role names it" "substrate-invoices-v2-299-0-peer0" "$(removed)"
+check "the removal runs with in-peer chaincode" 0 \
+  "$(RUN_TAGS=all RUN_START="Look up unused chaincodes" run '{"k8s_fabric_chaincode_ccaas": false}')"
+check "in-peer: removes nothing" "" "$(removed)"
+unset FAKE_RESOURCES
 
 if [ "$FAILS" -gt 0 ]; then
   echo "--- ansible output ---"
