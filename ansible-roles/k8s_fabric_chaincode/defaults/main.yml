@@ -18,7 +18,12 @@ k8s_fabric_chaincode_ccaas: false
 # server at the second's package. A channel with several chaincodes gives
 # each its own prefix, such as substrate-orders. The default keeps the names
 # a network with one chaincode has always had, so its servers are not
-# replaced. Keep it a DNS label: lowercase letters, digits and dashes.
+# replaced. Set it before a chaincode's first install at a version: a peer
+# keeps a package it already has, and that package dials the server named
+# when it was installed, so a new prefix takes effect at the next version.
+# It must be a DNS label (lowercase letters, digits and dashes, starting
+# with a letter), and the release name it makes at most 53 characters;
+# the role checks both before it installs anything.
 k8s_fabric_chaincode_service_prefix: substrate
 k8s_fabric_chaincode_loglevel: info
 # The chaincode's soft memory limit, passed to it as GOMEMLIMIT: a byte

@@ -37,6 +37,27 @@
   tags:
     - prepare_chaincode_upgrade
 
+# The prefix goes into each package's connection.json and names a Helm
+# release and a Service, so a value Kubernetes refuses must stop the play
+# here: past the install, every peer would hold a package that dials a
+# Service that can't exist, and a peer keeps a package it has at this
+# version.
+- name: Chaincode service prefix is valid
+  when: k8s_fabric_chaincode_external or k8s_fabric_chaincode_ccaas
+  assert:
+    that:
+      - (k8s_fabric_chaincode_service_prefix | string) is match('^[a-z]([-a-z0-9]*[a-z0-9])?\\Z')
+      - (longest_release | length) <= 53
+    fail_msg: >-
+      k8s_fabric_chaincode_service_prefix is "{{ k8s_fabric_chaincode_service_prefix }}",
+      which makes the release name {{ longest_release }}. It must be lowercase
+      letters, digits and dashes, start with a letter and end with a letter
+      or digit, and the release name at most 53 characters.
+  vars:
+    longest_release: "{{ k8s_fabric_chaincode_service_prefix }}-{{ cc_dash_ver }}-peer{{ (k8s_fabric_chaincode_orgs | map(attribute='peers') | max) - 1 }}"
+  tags:
+    - prepare_chaincode_upgrade
+
 - name: Install chaincode on peers
   command:
     argv:

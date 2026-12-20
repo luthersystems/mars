@@ -79,6 +79,12 @@ fake_module kubernetes/core helm
 fake_module kubernetes/core k8s_info
 fake_module ansible/posix synchronize
 
+# A fake install-chaincode.sh for the runs that start before the install:
+# it prints a package ID, as the real one does.
+mkdir -p "$TMP/scripts"
+printf '#!/bin/sh\necho "$3-$4:abc"\n' >"$TMP/scripts/install-chaincode.sh"
+chmod +x "$TMP/scripts/install-chaincode.sh"
+
 cat >"$TMP/inventory.ini" <<'INI'
 [all]
 localhost ansible_connection=local ansible_python_interpreter=auto_silent
@@ -90,6 +96,8 @@ cat >"$TMP/chaincode.yml" <<'YML'
   vars:
     kubectl_env: {}
     kubectl_asset_root_path: /nonexistent
+    k8s_fabric_scripts_dir: "{{ lookup('env', 'FAKE_SCRIPTS') }}"
+    k8s_fabric_scripts_workdir: /tmp
     k8s_fabric_chaincode_ccaas: true
     k8s_fabric_chaincode_name: com_luthersystems_chaincode_substrate01
     k8s_fabric_chaincode_version: 2.300.0
@@ -121,6 +129,7 @@ run() {
     ANSIBLE_NOCOLOR=1 \
     ANSIBLE_LOCALHOST_WARNING=false \
     FAKE_SAVE_DIR="$TMP/helm" \
+    FAKE_SCRIPTS="$TMP/scripts" \
     ansible-playbook -i "$TMP/inventory.ini" "$TMP/chaincode.yml" \
     --tags "${RUN_TAGS:-prepare_chaincode_upgrade}" \
     --start-at-task "${RUN_START:-Chaincode GOMEMLIMIT is valid}" \
@@ -209,6 +218,21 @@ check "prefix: the Service is named as the release" '"substrate-orders-2-300-0-p
   python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["values"]["service"]["name"]))' \
     "$TMP/helm/substrate-orders-2-300-0-peer1.json"
 )"
+
+# The prefix is checked before anything is installed: a package dials the
+# Service named by it, and a peer keeps a package it has at a version.
+check "the play runs from the prefix check" 0 \
+  "$(RUN_START="Chaincode service prefix is valid" run k8s_fabric_chaincode_service_prefix=substrate-orders)"
+check "prefix check: then installs and releases" yes \
+  "$([ -f "$TMP/helm/substrate-orders-2-300-0-peer1.json" ] && echo yes || echo no)"
+long="substrate-$(printf 'x%.0s' $(seq 30))" # its release name, ...-2-300-0-peer1: 54 characters
+for bad in Substrate substrate_orders 1substrate substrate- "$long"; do
+  check "prefix refused: $bad" 2 "$(RUN_START="Chaincode service prefix is valid" run "k8s_fabric_chaincode_service_prefix=$bad")"
+  check "prefix refused: $bad says why" yes "$(has 'must be lowercase')"
+  check "prefix refused: $bad before helm" 0 "$(releases)"
+done
+check "a 53-character release name is taken" 0 \
+  "$(RUN_START="Chaincode service prefix is valid" run "k8s_fabric_chaincode_service_prefix=${long%x}")"
 
 # Removing the servers of older versions. k8s_info finds every chaincode
 # Service not at this version, in every namespace; the role must remove
