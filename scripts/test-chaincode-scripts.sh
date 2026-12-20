@@ -151,5 +151,21 @@ check "quiet prints nothing" "" "$(
   source "$SCRIPTS/channel-utils.sh"
   check_chaincode_image fabric-peer0-org1-abc cc-v1:abc123 quiet 2>&1 || true)"
 
+# installed_package_label, which install-chaincode.sh compares with the
+# label it would write: the fake "exec" prints FAKE_IMAGES as the label.
+label() { # label <exec output> [fail]: the label, or "error"
+  (
+    export PATH="$TMP/bin2:$PATH" FAKE_IMAGES="$1"
+    NAMESPACE=fabric-org1
+    # shellcheck source=/dev/null
+    source "$SCRIPTS/channel-utils.sh"
+    if [ -n "${2:-}" ]; then kubectl() { return 1; }; fi
+    installed_package_label fabric-cli0-org1-abc cc-v1:abc123 || echo error
+  ) 2>/dev/null
+}
+check "the installed package's label" substrate-orders-2-300-0 "$(label substrate-orders-2-300-0)"
+check "no label file: empty" "" "$(label "")"
+check "a failed read is an error" error "$(label x fail)"
+
 [ "$FAILS" = 0 ] || { echo "$FAILS failed"; exit 1; }
 echo "all passed"

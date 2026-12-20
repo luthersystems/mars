@@ -353,7 +353,10 @@
   # version still serves that chaincode's committed definition: removing it
   # would stop that chaincode until its own upgrade. The rebuilt name also
   # keeps the default prefix from matching a longer one, so substrate does
-  # not take substrate-orders's servers.
+  # not take substrate-orders's servers. The servers of earlier prefixes
+  # this chaincode had (k8s_fabric_chaincode_previous_service_prefixes) are
+  # its own too. A Service without a version label names no server of
+  # this role's, and is left alone.
   when:
     - k8s_fabric_chaincode_external or k8s_fabric_chaincode_ccaas
-    - item.metadata.name is match('^' ~ (k8s_fabric_chaincode_service_prefix | regex_escape) ~ '-' ~ (item.metadata.labels['app.kubernetes.io/version'] | replace('.', '-') | lower | regex_escape) ~ '-peer[0-9]+$')
+    - item.metadata.name is match('^(' ~ (([k8s_fabric_chaincode_service_prefix] + k8s_fabric_chaincode_previous_service_prefixes) | map('regex_escape') | join('|')) ~ ')-' ~ (item.metadata.labels['app.kubernetes.io/version'] | default('') | replace('.', '-') | lower | regex_escape) ~ '-peer[0-9]+$')

@@ -48,6 +48,20 @@ check_image() {
 # "already successfully installed", and the check after the install says
 # what to do.
 if ccid="$(chaincodePackageID "$pod" "$CC_NAME" "$CC_VERSION")"; then
+	# An external or CCaaS package names the server the peer dials. One the
+	# peer has under another name stays in use, and a peer installed later
+	# would get a different package for the same definition: refuse it.
+	if [ "$EXTERNALCC" == "True" ] || [ "$CCAAS" == "True" ]; then
+		if ! have_label="$(installed_package_label "$pod" "$(head -n 1 <<<"$ccid")")"; then
+			echo "Unable to read the installed package of ${CC_NAME} ${CC_VERSION}" >&2
+			exit 1
+		fi
+		have_label="$(tr -d '\n' <<<"$have_label")"
+		if [ -n "$have_label" ] && [ "$have_label" != "$CC_LABEL" ]; then
+			echo "${ORG} peer ${PEER_IDX} has ${CC_NAME} ${CC_VERSION} installed with the server name ${have_label}, not ${CC_LABEL}. A new k8s_fabric_chaincode_service_prefix takes effect at the chaincode's next version; keep the old one for this version." >&2
+			exit 1
+		fi
+	fi
 	if check_image "$ccid" quiet; then
 		echo "$ccid"
 		echo "${ORG} peer ${PEER_IDX} has already installed the chaincode" >&2

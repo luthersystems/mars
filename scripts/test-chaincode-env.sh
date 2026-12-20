@@ -255,6 +255,15 @@ check "prefix: removes only that chaincode's old server" "substrate-orders-2-299
 check "the removal runs with a v version" 0 \
   "$(RUN_TAGS=all RUN_START="Look up unused chaincodes" run k8s_fabric_chaincode_service_prefix=substrate-invoices)"
 check "prefix: a v version is matched as the role names it" "substrate-invoices-v2-299-0-peer0" "$(removed)"
+check "the removal runs after a prefix change" 0 \
+  "$(RUN_TAGS=all RUN_START="Look up unused chaincodes" run k8s_fabric_chaincode_service_prefix=substrate-orders \
+    '{"k8s_fabric_chaincode_previous_service_prefixes": ["substrate"]}')"
+check "prefix change: removes the old prefix's server too" "substrate-2-299-0-peer0 substrate-orders-2-299-0-peer0" "$(removed)"
+printf '[%s, {"metadata": {"name": "substrate-x-peer0", "namespace": "fabric-org1", "labels": {"app.kubernetes.io/instance": "substrate-x-peer0"}}}]\n' \
+  "$(svc substrate-2-299-0-peer0 2.299.0)" >"$TMP/services.json"
+check "a Service with no version label does not stop the removal" 0 \
+  "$(RUN_TAGS=all RUN_START="Look up unused chaincodes" run)"
+check "no version label: left alone" "substrate-2-299-0-peer0" "$(removed)"
 check "the removal runs with in-peer chaincode" 0 \
   "$(RUN_TAGS=all RUN_START="Look up unused chaincodes" run '{"k8s_fabric_chaincode_ccaas": false}')"
 check "in-peer: removes nothing" "" "$(removed)"

@@ -25,6 +25,10 @@ k8s_fabric_chaincode_ccaas: false
 # with a letter), and the release name it makes at most 53 characters;
 # the role checks both before it installs anything.
 k8s_fabric_chaincode_service_prefix: substrate
+# Earlier prefixes of this chaincode, so the role also removes the servers
+# of older versions named by them once this version is committed: list the
+# old prefix when you change k8s_fabric_chaincode_service_prefix.
+k8s_fabric_chaincode_previous_service_prefixes: []
 k8s_fabric_chaincode_loglevel: info
 # The chaincode's soft memory limit, passed to it as GOMEMLIMIT: a byte
 # count above zero with an optional unit (B, KiB, MiB, GiB or TiB), such as
