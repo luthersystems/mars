@@ -5,6 +5,9 @@ metadata:
   labels:
     {{- include "chaincode.labels" . | nindent 4 }}
   annotations:
+    {{- if .Values.chaincodeName }}
+    fabric/chaincode: {{ .Values.chaincodeName | quote }}
+    {{- end }}
     prometheus.io/scrape: "true"
     prometheus.io/port: {{ .Values.ports.metrics | quote }}
 spec:

@@ -263,6 +263,38 @@ check "no version label: left alone" "substrate-2-299-0-peer0" "$(removed)"
 check "the removal runs with in-peer chaincode" 0 \
   "$(RUN_TAGS=all RUN_START="Look up unused chaincodes" run '{"k8s_fabric_chaincode_ccaas": false}')"
 check "in-peer: removes nothing" "" "$(removed)"
+
+# Two chaincodes left on one prefix: each Service records its chaincode in
+# the fabric/chaincode annotation, and the role must neither take over nor
+# remove another chaincode's server. A Service from before the annotation
+# is taken as this chaincode's, so existing networks still upgrade.
+owned() { # owned <name> <version> <chaincode>: svc with the annotation
+  printf '{"metadata": {"name": "%s", "namespace": "fabric-org1", "annotations": {"fabric/chaincode": "%s"}, "labels": {"app.kubernetes.io/instance": "%s", "app.kubernetes.io/version": "%s"}}}' "$1" "$3" "$1" "$2"
+}
+OWN=com_luthersystems_chaincode_substrate01
+printf '[%s]\n' "$(owned substrate-2-300-0-peer0 2.300.0 com_other)" >"$TMP/services.json"
+check "another chaincode's server at this version stops the run" 2 \
+  "$(RUN_START="Look up this version's chaincode servers" run)"
+check "another chaincode's server: says which chaincode" yes "$(has 'is the server of chaincode com_other')"
+check "another chaincode's server: before helm" 0 "$(releases)"
+check "another chaincode's server: a prefix of its own runs" 0 \
+  "$(RUN_START="Look up this version's chaincode servers" run k8s_fabric_chaincode_service_prefix=substrate-orders)"
+printf '[%s, %s]\n' "$(owned substrate-2-300-0-peer0 2.300.0 "$OWN")" \
+  "$(svc substrate-2-300-0-peer1 2.300.0)" >"$TMP/services.json"
+check "its own and unrecorded servers: the run goes on" 0 \
+  "$(RUN_START="Look up this version's chaincode servers" run)"
+check "its own and unrecorded servers: releases each peer" 2 "$(releases)"
+check "the release records the chaincode" "\"$OWN\"" "$(
+  python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["values"]["chaincodeName"]))' \
+    "$TMP/helm/$REL0.json"
+)"
+printf '[%s, %s, %s]\n' "$(owned substrate-2-299-0-peer0 2.299.0 com_other)" \
+  "$(owned substrate-2-299-0-peer1 2.299.0 "$OWN")" \
+  "$(svc substrate-2-298-0-peer0 2.298.0)" >"$TMP/services.json"
+check "the removal runs with recorded chaincodes" 0 \
+  "$(RUN_TAGS=all RUN_START="Look up unused chaincodes" run)"
+check "recorded: removes its own and unrecorded, not another's" \
+  "substrate-2-298-0-peer0 substrate-2-299-0-peer1" "$(removed)"
 unset FAKE_RESOURCES
 
 if [ "$FAILS" -gt 0 ]; then
