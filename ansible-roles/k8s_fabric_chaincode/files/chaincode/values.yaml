@@ -19,6 +19,10 @@ image:
 nameOverride: ""
 fullnameOverride: ""
 
+# The chaincode definition name this server runs, recorded on its Service
+# so the role can tell two chaincodes' servers apart under one name prefix.
+chaincodeName: ""
+
 service:
   name: chaincode
   type: ClusterIP

@@ -37,6 +37,100 @@
   tags:
     - prepare_chaincode_upgrade
 
+# The prefix goes into each package's connection.json and names a Helm
+# release and a Service, so a value Kubernetes refuses must stop the play
+# here: past the install, every peer would hold a package that dials a
+# Service that can't exist, and a peer keeps a package it has at this
+# version.
+- name: Chaincode service prefix is valid
+  when: k8s_fabric_chaincode_external or k8s_fabric_chaincode_ccaas
+  assert:
+    that:
+      - (k8s_fabric_chaincode_service_prefix | string) is match('^[a-z]([-a-z0-9]*[a-z0-9])?\\Z')
+      - (longest_release | length) <= 53
+    fail_msg: >-
+      k8s_fabric_chaincode_service_prefix is "{{ k8s_fabric_chaincode_service_prefix }}",
+      which makes the release name {{ longest_release }}. It must be lowercase
+      letters, digits and dashes, start with a letter and end with a letter
+      or digit, and the release name at most 53 characters.
+  vars:
+    longest_release: "{{ k8s_fabric_chaincode_service_prefix }}-{{ cc_dash_ver }}-peer{{ (k8s_fabric_chaincode_orgs | map(attribute='peers') | max) - 1 }}"
+  tags:
+    - prepare_chaincode_upgrade
+
+# Every peer's installed package must name this prefix before any peer
+# installs (install-chaincode.sh, check_label, says why): a loop item that
+# fails does not stop the others, so the check is a pass of its own.
+# Two chaincodes left on one prefix at one version would get one release
+# per peer, and the second install would point the first chaincode's server
+# at the second's package. Each Service records the chaincode that owns it
+# (the fabric/chaincode annotation), so a run for another chaincode stops
+# here, before any peer installs a package that dials that server. An
+# annotation, not a label, because a label value holds at most 63
+# characters and a chaincode name has no such limit. A Service from before
+# the annotation names no chaincode and is taken as this one's: the role
+# cannot tell, and refusing it would stop every upgrade of an existing
+# network.
+- name: Look up this version's chaincode servers
+  k8s_info:
+    api_version: v1
+    kind: Service
+    label_selectors:
+      - app.kubernetes.io/name = chaincode
+      - app.kubernetes.io/version = {{ k8s_fabric_chaincode_version }}
+  environment: "{{ kubectl_env }}"
+  register: version_servers
+  when: k8s_fabric_chaincode_external or k8s_fabric_chaincode_ccaas
+  tags:
+    - prepare_chaincode_upgrade
+
+- name: This version's servers belong to this chaincode
+  fail:
+    msg: >-
+      {{ item.metadata.namespace }}/{{ item.metadata.name }} is the server
+      of chaincode {{ item.metadata.annotations['fabric/chaincode'] }}, and
+      this run would point it at {{ k8s_fabric_chaincode_name }}'s package.
+      Set k8s_fabric_chaincode_service_prefix to a prefix of this chaincode's
+      own, such as substrate-orders.
+  loop: "{{ version_servers.resources | default([]) }}"
+  loop_control:
+    label: "{{ item.metadata.namespace }}/{{ item.metadata.name }}"
+  when:
+    - k8s_fabric_chaincode_external or k8s_fabric_chaincode_ccaas
+    - item.metadata.name is match('^' ~ (k8s_fabric_chaincode_service_prefix | regex_escape) ~ '-' ~ (cc_dash_ver | regex_escape) ~ '-peer[0-9]+$')
+    - (item.metadata.annotations | default({}, true))['fabric/chaincode'] | default(k8s_fabric_chaincode_name, true) != k8s_fabric_chaincode_name
+  tags:
+    - prepare_chaincode_upgrade
+
+- name: Installed packages name this chaincode's servers
+  command:
+    argv:
+      - "{{ k8s_fabric_scripts_dir }}/install-chaincode.sh"
+      - "{{ item.0 }}" # org name
+      - "{{ item.1 }}" # peer index
+      - "{{ k8s_fabric_chaincode_name }}"
+      - "{{ k8s_fabric_chaincode_version }}"
+      # The label of the external package, which names the chaincode
+      # server's Service (connection.json), e.g. substrate-2-164-0.
+      - "{{ k8s_fabric_chaincode_service_prefix }}-{{ cc_dash_ver }}"
+      - "2016-01-01T00:00:00Z" # PLT-220: deterministic timestamp
+      - "{{ k8s_fabric_chaincode_external }}"
+      - "{{ k8s_fabric_chaincode_ccaas }}"
+    chdir: "{{ k8s_fabric_scripts_workdir }}"
+  vars:
+    extra_env_vars:
+      FABRIC_DOMAIN: "{{k8s_fabric_chaincode_domain_root}}"
+      CHANNEL: "{{ k8s_fabric_channel_name | default('luther') }}"
+      FABRIC_ORDERER_DOMAIN: "{{k8s_fabric_chaincode_orderer_domain_root}}"
+      FABRIC_ORDERER_CLIENT_AUTH: "{{ k8s_fabric_orderer_client_auth | bool | lower }}"
+      CHECK_LABEL_ONLY: "true"
+  environment: "{{ kubectl_env | combine(extra_env_vars) }}"
+  loop: "{{ k8s_fabric_chaincode_orgs | org_peer_pairs }}"
+  changed_when: false
+  when: k8s_fabric_chaincode_external or k8s_fabric_chaincode_ccaas
+  tags:
+    - prepare_chaincode_upgrade
+
 - name: Install chaincode on peers
   command:
     argv:
@@ -45,8 +139,9 @@
       - "{{ item.1 }}" # peer index
       - "{{ k8s_fabric_chaincode_name }}"
       - "{{ k8s_fabric_chaincode_version }}"
-      # e.g. substrate-2-164-0
-      - "substrate-{{ cc_dash_ver }}"
+      # The label of the external package, which names the chaincode
+      # server's Service (connection.json), e.g. substrate-2-164-0.
+      - "{{ k8s_fabric_chaincode_service_prefix }}-{{ cc_dash_ver }}"
       - "2016-01-01T00:00:00Z" # PLT-220: deterministic timestamp
       - "{{ k8s_fabric_chaincode_external }}"
       - "{{ k8s_fabric_chaincode_ccaas }}"
@@ -104,14 +199,17 @@
 - name: External chaincode is installed
   kubernetes.core.helm:
     chart_ref: "{{k8s_fabric_chaincode_helm_chart_path}}"
-    name: "substrate-{{ cc_dash_ver }}-peer{{ item.1 }}"
+    name: "{{ k8s_fabric_chaincode_service_prefix }}-{{ cc_dash_ver }}-peer{{ item.1 }}"
     namespace: "fabric-{{ item.0 }}"
     wait: true
     values:
       image:
         version: "{{k8s_fabric_chaincode_version}}"
       service:
-        name: "substrate-{{ cc_dash_ver }}-peer{{ item.1 }}"
+        name: "{{ k8s_fabric_chaincode_service_prefix }}-{{ cc_dash_ver }}-peer{{ item.1 }}"
+      # Recorded on the Service, so the checks above and the removal below
+      # can tell this chaincode's servers from another's under one prefix.
+      chaincodeName: "{{ k8s_fabric_chaincode_name }}"
       # Check mode skips "Install chaincode on peers", so it has no
       # package ID to show. Use a marker there so the helm dry run still
       # runs; a real run keeps failing when the ID is missing.
@@ -321,5 +419,22 @@
     namespace: "{{ item.metadata.namespace }}"
     wait: true
   environment: "{{ kubectl_env }}"
-  loop: "{{ chaincodes.resources }}"
-  when: k8s_fabric_chaincode_external or k8s_fabric_chaincode_ccaas
+  loop: "{{ chaincodes.resources | default([]) }}"
+  loop_control:
+    label: "{{ item.metadata.namespace }}/{{ item.metadata.name }}"
+  # Only this chaincode's servers: <prefix>-<version>-peer<N>, rebuilt from
+  # each Service's own version label. The lookup finds every chaincode
+  # server not at this version, and on a channel with several chaincodes
+  # (each with its own prefix) another chaincode's server at an older
+  # version still serves that chaincode's committed definition: removing it
+  # would stop that chaincode until its own upgrade. The rebuilt name also
+  # keeps the default prefix from matching a longer one, so substrate does
+  # not take substrate-orders's servers. A Service without a version label
+  # names no server of this role's, and is left alone. A Service that names
+  # another chaincode (its fabric/chaincode annotation) is that chaincode's
+  # even under this prefix, and is left alone too; one from before the
+  # annotation is taken as this one's, as it always was.
+  when:
+    - k8s_fabric_chaincode_external or k8s_fabric_chaincode_ccaas
+    - item.metadata.name is match('^' ~ (k8s_fabric_chaincode_service_prefix | regex_escape) ~ '-' ~ (item.metadata.labels['app.kubernetes.io/version'] | default('') | replace('.', '-') | lower | regex_escape) ~ '-peer[0-9]+$')
+    - (item.metadata.annotations | default({}, true))['fabric/chaincode'] | default(k8s_fabric_chaincode_name, true) == k8s_fabric_chaincode_name

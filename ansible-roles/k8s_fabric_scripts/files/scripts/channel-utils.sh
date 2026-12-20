@@ -125,6 +125,27 @@ pod_container_exec() {
     kubectl -n "$NAMESPACE" exec "$pod" -c "$container" -- "$@"
 }
 
+# installed_package_label CLI_POD PACKAGE_ID: the label an external or
+# CCaaS package names its server by (metadata/cc_label in its code.tar.gz,
+# which install-chaincode.sh writes), from the package the CLI pod's peer
+# has installed. Empty when the package has no such file (an in-peer
+# package, or one another tool made). install-chaincode.sh compares it with
+# the label it would write, because the label is part of the package: a
+# peer keeps a package it has, so a changed server name
+# (k8s_fabric_chaincode_service_prefix) at an installed version would leave
+# peers with different packages for one definition.
+installed_package_label() {
+    local pod="$1" ccid="$2"
+    # Any failure to fetch or unpack the package is an error: only a
+    # package that unpacks and has no cc_label gives an empty label.
+    # shellcheck disable=SC2016 # expanded in the pod's shell
+    pod_exec "$pod" sh -c 'd="$(mktemp -d)" &&
+        peer lifecycle chaincode getinstalledpackage --package-id "$1" --output-directory "$d" >/dev/null &&
+        cd "$d" && tar -xzf ./*.tar.gz code.tar.gz && list="$(tar -tzf code.tar.gz)" &&
+        case "$list" in *metadata/cc_label*) tar -xzOf code.tar.gz metadata/cc_label ;; esac
+        rc=$?; cd / && rm -rf "$d"; exit $rc' sh "$ccid"
+}
+
 # check_chaincode_image PEER_POD PACKAGE_ID [quiet]: for in-peer (Docker)
 # chaincode, fail unless the peer's Docker sidecar holds the image the peer
 # built for PACKAGE_ID. Why: a Fabric 2.5 peer builds the image with "pull
