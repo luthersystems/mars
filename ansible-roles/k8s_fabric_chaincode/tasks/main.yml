@@ -58,6 +58,38 @@
   tags:
     - prepare_chaincode_upgrade
 
+# Every peer's installed package must name this prefix before any peer
+# installs (install-chaincode.sh, check_label, says why): a loop item that
+# fails does not stop the others, so the check is a pass of its own.
+- name: Installed packages name this chaincode's servers
+  command:
+    argv:
+      - "{{ k8s_fabric_scripts_dir }}/install-chaincode.sh"
+      - "{{ item.0 }}" # org name
+      - "{{ item.1 }}" # peer index
+      - "{{ k8s_fabric_chaincode_name }}"
+      - "{{ k8s_fabric_chaincode_version }}"
+      # The label of the external package, which names the chaincode
+      # server's Service (connection.json), e.g. substrate-2-164-0.
+      - "{{ k8s_fabric_chaincode_service_prefix }}-{{ cc_dash_ver }}"
+      - "2016-01-01T00:00:00Z" # PLT-220: deterministic timestamp
+      - "{{ k8s_fabric_chaincode_external }}"
+      - "{{ k8s_fabric_chaincode_ccaas }}"
+    chdir: "{{ k8s_fabric_scripts_workdir }}"
+  vars:
+    extra_env_vars:
+      FABRIC_DOMAIN: "{{k8s_fabric_chaincode_domain_root}}"
+      CHANNEL: "{{ k8s_fabric_channel_name | default('luther') }}"
+      FABRIC_ORDERER_DOMAIN: "{{k8s_fabric_chaincode_orderer_domain_root}}"
+      FABRIC_ORDERER_CLIENT_AUTH: "{{ k8s_fabric_orderer_client_auth | bool | lower }}"
+      CHECK_LABEL_ONLY: "true"
+  environment: "{{ kubectl_env | combine(extra_env_vars) }}"
+  loop: "{{ k8s_fabric_chaincode_orgs | org_peer_pairs }}"
+  changed_when: false
+  when: k8s_fabric_chaincode_external or k8s_fabric_chaincode_ccaas
+  tags:
+    - prepare_chaincode_upgrade
+
 - name: Install chaincode on peers
   command:
     argv:

@@ -42,26 +42,48 @@ check_image() {
 	done <<<"$1"
 }
 
+# check_label IDS: for an external or CCaaS chaincode, refuse a package
+# this script made (labelled NAME-VERSION) whose server name differs from
+# CC_LABEL. The name is part of the package (the address in its
+# connection.json), and a peer keeps a package it has, so a peer installed
+# later would get a different package for the same definition. Packages
+# with another label are another installer's and are not checked.
+check_label() {
+	if [ "$EXTERNALCC" != "True" ] && [ "$CCAAS" != "True" ]; then
+		return 0
+	fi
+	local id have
+	while read -r id; do
+		[[ "$id" == "${CC_NAME}-${CC_VERSION}:"* ]] || continue
+		if ! have="$(installed_package_label "$pod" "$id")"; then
+			echo "Unable to read the installed package $id" >&2
+			exit 1
+		fi
+		have="$(tr -d '\n' <<<"$have")"
+		if [ -n "$have" ] && [ "$have" != "$CC_LABEL" ]; then
+			echo "${ORG} peer ${PEER_IDX} has ${CC_NAME} ${CC_VERSION} installed with the server name ${have}, not ${CC_LABEL}. A new k8s_fabric_chaincode_service_prefix takes effect at the chaincode's next version; keep the old one for this version." >&2
+			exit 1
+		fi
+	done <<<"$1"
+}
+
+# CHECK_LABEL_ONLY=true: only run check_label, and install nothing. The
+# chaincode role runs this on every peer before it installs on any, so a
+# refused name stops the play before one peer gets the other package.
+if [ "${CHECK_LABEL_ONLY:-}" == "true" ]; then
+	if ccid="$(chaincodePackageID "$pod" "$CC_NAME" "$CC_VERSION")"; then
+		check_label "$ccid"
+	fi
+	exit 0
+fi
+
 # Installed, with its images: nothing to do. Installed without one (a build
 # that failed, see check_image): install again below. A peer that has
 # restarted since the failed build builds again; one that hasn't answers
 # "already successfully installed", and the check after the install says
 # what to do.
 if ccid="$(chaincodePackageID "$pod" "$CC_NAME" "$CC_VERSION")"; then
-	# An external or CCaaS package names the server the peer dials. One the
-	# peer has under another name stays in use, and a peer installed later
-	# would get a different package for the same definition: refuse it.
-	if [ "$EXTERNALCC" == "True" ] || [ "$CCAAS" == "True" ]; then
-		if ! have_label="$(installed_package_label "$pod" "$(head -n 1 <<<"$ccid")")"; then
-			echo "Unable to read the installed package of ${CC_NAME} ${CC_VERSION}" >&2
-			exit 1
-		fi
-		have_label="$(tr -d '\n' <<<"$have_label")"
-		if [ -n "$have_label" ] && [ "$have_label" != "$CC_LABEL" ]; then
-			echo "${ORG} peer ${PEER_IDX} has ${CC_NAME} ${CC_VERSION} installed with the server name ${have_label}, not ${CC_LABEL}. A new k8s_fabric_chaincode_service_prefix takes effect at the chaincode's next version; keep the old one for this version." >&2
-			exit 1
-		fi
-	fi
+	check_label "$ccid"
 	if check_image "$ccid" quiet; then
 		echo "$ccid"
 		echo "${ORG} peer ${PEER_IDX} has already installed the chaincode" >&2

@@ -2,7 +2,7 @@
 #
 # scripts/test-chaincode-scripts.sh
 #
-# Tests two helpers of the Fabric scripts that take no network to check:
+# Tests helpers of the Fabric scripts that take no network to check:
 #
 # - chaincode-launch-check.sh, run after each peer restarts in a Fabric
 #   upgrade (k8s_fabric_peer_upgrade_chaincodes). It must wait while the peer
@@ -17,6 +17,10 @@
 #   runs for in-peer chaincode: it must fail when the peer's Docker sidecar
 #   has no image for the installed package (a Fabric 2.5 build whose pull
 #   failed), and pass when it does or when the peer has no sidecar.
+# - install-chaincode.sh's label check (CHECK_LABEL_ONLY) and
+#   installed_package_label: an external or CCaaS package that this script
+#   made must name the server CC_LABEL names, or a peer installed later
+#   would get another package for the same definition.
 #
 # A fake kubectl answers "get pod" with one CLI pod, records "cp", and
 # answers "exec" from a list of canned outputs, one per call.
@@ -166,6 +170,44 @@ label() { # label <exec output> [fail]: the label, or "error"
 check "the installed package's label" substrate-orders-2-300-0 "$(label substrate-orders-2-300-0)"
 check "no label file: empty" "" "$(label "")"
 check "a failed read is an error" error "$(label x fail)"
+
+# install-chaincode.sh's label check (CHECK_LABEL_ONLY), with a fake that
+# answers queryinstalled with FAKE_INSTALLED and the installed package's
+# label with FAKE_LABEL_<package hash>.
+mkdir -p "$TMP/bin3"
+cat >"$TMP/bin3/kubectl" <<'SH'
+#!/usr/bin/env bash
+case " $* " in
+  *" get pods "*) echo "pod/fabric-cli0-org1-abc" ;;
+  *" queryinstalled "*) echo "$FAKE_INSTALLED" ;;
+  *" exec "*)
+    id="${*: -1}"; v="FAKE_LABEL_${id##*:}"; echo "${!v:-}" ;;
+esac
+SH
+chmod +x "$TMP/bin3/kubectl"
+installed() { # installed <label:hash>...: queryinstalled's JSON
+  local l sep="" out='{"installed_chaincodes": ['
+  for l in "$@"; do out="$out$sep{\"label\": \"${l%%:*}\", \"package_id\": \"$l\"}"; sep=", "; done
+  echo "$out]}"
+}
+label_check() { # label_check <installed JSON>: pass or fail, for CC_LABEL substrate-orders-2-300-0
+  (
+    cd "$TMP"
+    export PATH="$TMP/bin3:$PATH" FAKE_INSTALLED="$1" CHECK_LABEL_ONLY=true
+    "$SCRIPTS/install-chaincode.sh" org1 0 cc 2.300.0 substrate-orders-2-300-0 2016-01-01T00:00:00Z False True
+  ) >/dev/null 2>&1 && echo pass || echo fail
+}
+export FAKE_LABEL_aaa=substrate-orders-2-300-0 FAKE_LABEL_bbb=substrate-2-300-0
+check "label check: nothing installed" pass "$(label_check '{}')"
+check "label check: the same server name" pass "$(label_check "$(installed cc-2.300.0:aaa)")"
+check "label check: another server name is refused" fail "$(label_check "$(installed cc-2.300.0:bbb)")"
+check "label check: another installer's package first does not hide ours" fail \
+  "$(label_check "$(installed cc_2.300.0:ccc cc-2.300.0:bbb)")"
+check "label check: in-peer chaincode is not checked" pass "$(
+  cd "$TMP"
+  export PATH="$TMP/bin3:$PATH" FAKE_INSTALLED="$(installed cc-2.300.0:bbb)" CHECK_LABEL_ONLY=true
+  "$SCRIPTS/install-chaincode.sh" org1 0 cc 2.300.0 substrate-orders-2-300-0 2016-01-01T00:00:00Z False False \
+    >/dev/null 2>&1 && echo pass || echo fail)"
 
 [ "$FAILS" = 0 ] || { echo "$FAILS failed"; exit 1; }
 echo "all passed"
