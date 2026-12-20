@@ -179,7 +179,7 @@ cat >"$TMP/bin3/kubectl" <<'SH'
 #!/usr/bin/env bash
 case " $* " in
   *" get pods "*) echo "pod/fabric-cli0-org1-abc" ;;
-  *" queryinstalled "*) echo "$FAKE_INSTALLED" ;;
+  *" queryinstalled "*) [ "$FAKE_INSTALLED" != FAIL ] || exit 1; echo "$FAKE_INSTALLED" ;;
   *" exec "*)
     id="${*: -1}"; v="FAKE_LABEL_${id##*:}"; echo "${!v:-}" ;;
 esac
@@ -203,6 +203,7 @@ check "label check: the same server name" pass "$(label_check "$(installed cc-2.
 check "label check: another server name is refused" fail "$(label_check "$(installed cc-2.300.0:bbb)")"
 check "label check: another installer's package first does not hide ours" fail \
   "$(label_check "$(installed cc_2.300.0:ccc cc-2.300.0:bbb)")"
+check "label check: a peer that can't list its chaincodes fails" fail "$(label_check FAIL)"
 check "label check: in-peer chaincode is not checked" pass "$(
   cd "$TMP"
   export PATH="$TMP/bin3:$PATH" FAKE_INSTALLED="$(installed cc-2.300.0:bbb)" CHECK_LABEL_ONLY=true

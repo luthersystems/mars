@@ -71,6 +71,12 @@ check_label() {
 # chaincode role runs this on every peer before it installs on any, so a
 # refused name stops the play before one peer gets the other package.
 if [ "${CHECK_LABEL_ONLY:-}" == "true" ]; then
+	# chaincodePackageID reads a failed query as "not installed", which
+	# would pass this peer unchecked: query once here, and stop on failure.
+	if ! pod_exec "$pod" peer lifecycle chaincode queryinstalled -O json >/dev/null; then
+		echo "Unable to list the chaincodes ${ORG} peer ${PEER_IDX} has installed" >&2
+		exit 1
+	fi
 	if ccid="$(chaincodePackageID "$pod" "$CC_NAME" "$CC_VERSION")"; then
 		check_label "$ccid"
 	fi

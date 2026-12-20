@@ -136,11 +136,14 @@ pod_container_exec() {
 # peers with different packages for one definition.
 installed_package_label() {
     local pod="$1" ccid="$2"
+    # Any failure to fetch or unpack the package is an error: only a
+    # package that unpacks and has no cc_label gives an empty label.
     # shellcheck disable=SC2016 # expanded in the pod's shell
     pod_exec "$pod" sh -c 'd="$(mktemp -d)" &&
         peer lifecycle chaincode getinstalledpackage --package-id "$1" --output-directory "$d" >/dev/null &&
-        { tar -xzOf "$d"/*.tar.gz code.tar.gz | tar -xzO metadata/cc_label 2>/dev/null || true; }
-        rc=$?; rm -rf "$d"; exit $rc' sh "$ccid"
+        cd "$d" && tar -xzf ./*.tar.gz code.tar.gz && list="$(tar -tzf code.tar.gz)" &&
+        case "$list" in *metadata/cc_label*) tar -xzOf code.tar.gz metadata/cc_label ;; esac
+        rc=$?; cd / && rm -rf "$d"; exit $rc' sh "$ccid"
 }
 
 # check_chaincode_image PEER_POD PACKAGE_ID [quiet]: for in-peer (Docker)
