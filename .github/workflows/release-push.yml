@@ -9,16 +9,18 @@ name: Deploy to platform
 # a branch, so no policy can trust a job of the tag-triggered release. This
 # workflow always runs from main's copy of this file (workflow_run), so the
 # App's policy can trust it, and it does the push once the release it follows
-# has built and published what the push points at. It replaced the SSH deploy
-# key that the release job used (common-infrastructure
-# github-org-admin/deploy_keys.json).
+# has built and published what the push points at. It replaces the SSH deploy
+# key that the release job used; that key comes out of common-infrastructure
+# github-org-admin/deploy_keys.json once this workflow has pushed.
 #
 # What it checks, since it no longer runs in the release's own context:
 # the run it follows is of mars-release.yml (workflow_run matches by name, which
 # another file could reuse), succeeded in the jobs the push depends on, was
 # started by a push to this repository, names a tag that matches ^v[0-9]+\.[0-9]+\.[0-9]+$
 # (only a plain vX.Y.Z tag deploys), and that tag still points at the commit the release built.
-# Then it checks that commit out and runs the same deploy step as before.
+# The deploy step needs only the version, so it runs from main's own copy
+# of this repository, never from the tagged commit: no code outside main
+# runs with the token.
 # To redeploy a tag, re-run this workflow's run for it.
 on:
   workflow_run:
@@ -26,10 +28,6 @@ on:
     types: [completed]
 
 permissions: {}
-
-concurrency:
-  group: deploy-platform
-  cancel-in-progress: false
 
 jobs:
   # Decides whether to push, with no token that can write anywhere.
@@ -94,17 +92,21 @@ jobs:
     # group (common-infrastructure gcp-ci-runner/README.md, "Known limits").
     runs-on: ubuntu-22.04
     timeout-minutes: 15
+    # One push at a time. Only a run that pushes takes the slot, so a
+    # skipped run never replaces a waiting push.
+    concurrency:
+      group: deploy-platform
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write # the OIDC token the App trades for its token
     env:
       VERSION: ${{ needs.check.outputs.version }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
+      # main's copy (this run's commit), not the tag: see the top.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
-          # No GITHUB_TOKEN left in .git/config: the App token below is the
-          # only credential git sees.
           persist-credentials: false
       # A one-hour token for ui-infrastructure from the luther-deploy App, through
       # workload federation: the App's federation policy trusts this file in
