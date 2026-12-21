@@ -99,6 +99,10 @@ jobs:
       # collections file. A fake kubectl stands in for the cluster.
       - name: Test the chaincode scripts
         run: ./scripts/test-chaincode-scripts.sh
+      # k8s_coredns_config rolls CoreDNS only when asked (a local network),
+      # and only when the Corefile changed. Fakes stand in for the cluster.
+      - name: Test the CoreDNS restart
+        run: ./scripts/test-coredns-config.sh
       - name: Test the upgrade path
         env:
           FABRIC_BIN_CACHE: ${{ runner.temp }}/fabric-bin

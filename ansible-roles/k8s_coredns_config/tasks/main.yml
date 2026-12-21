@@ -12,3 +12,34 @@
       data:
         Corefile: "{{ lookup('template', 'corefile.yaml.j2') }}"
   environment: "{{ kubectl_env }}"
+
+# CoreDNS's reload plugin rereads the Corefile only once the kubelet has
+# updated the mounted ConfigMap, which takes up to a minute, and CoreDNS
+# caches a missing name for 30s. A play that goes on to start pods that look
+# up the rewritten names (a new local network's orderers) would see them
+# fail at first. With k8s_coredns_config_restart, a hash of the Corefile on
+# CoreDNS's pod template rolls the pods, which read it at start, and the role
+# waits for them. The hash, not the ConfigMap task's "changed", decides, so a
+# run that failed between the two tasks still rolls CoreDNS on the next run,
+# and a run that changes nothing restarts nothing.
+- name: CoreDNS pods carry the Corefile's hash
+  when: k8s_coredns_config_restart | bool
+  kubernetes.core.k8s:
+    namespace: kube-system
+    kind: Deployment
+    name: coredns
+    state: patched
+    definition:
+      spec:
+        template:
+          metadata:
+            annotations:
+              luthersystems.com/corefile-hash: "{{ lookup('template', 'corefile.yaml.j2') | hash('sha256') }}"
+  environment: "{{ kubectl_env }}"
+
+- name: CoreDNS serves the new Corefile
+  when: k8s_coredns_config_restart | bool
+  command:
+    argv: [kubectl, -n, kube-system, rollout, status, deployment/coredns, --timeout=180s]
+  environment: "{{ kubectl_env }}"
+  changed_when: false

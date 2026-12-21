@@ -36,6 +36,9 @@ k8s_fabric_network_azs: "{{ [''] * ([num_orderers | int, num_peers | int] | max)
 # k3s's own Corefile answers host.k3d.internal and the node names from this
 # file. k8s_coredns_config replaces that Corefile, so keep the file in it.
 k8s_coredns_config_node_hosts: /etc/coredns/NodeHosts
+# The orderers start right after the Corefile changes and dial the rewritten
+# names, so the role rolls CoreDNS and waits for it.
+k8s_coredns_config_restart: true
 
 # Each Fabric node name to the Service its chart makes, for
 # k8s_coredns_config (fabric.yaml), derived from the network size so that
