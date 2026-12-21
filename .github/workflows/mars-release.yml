@@ -7,7 +7,7 @@ jobs:
   # A plain vX.Y.Z tag moves :latest and the ui-infrastructure pin. Refuse a
   # tag that is not on main. A pre-release tag (one with a '-', such as
   # v0.95.1-SNAPSHOT.1 cut from a branch) is not checked; it moves neither
-  # :latest (push-manifests) nor the pin (deploy-platform).
+  # :latest (push-manifests) nor the pin (release-push.yml).
   require-main:
     permissions:
       contents: read
@@ -96,24 +96,7 @@ jobs:
           fi
           make push-manifests GIT_TAG="$GITHUB_REF_NAME" PUSH_LATEST="$push_latest"
         timeout-minutes: 60
-  # Bump .mars-version in ui-infrastructure so platform-test runs this release
-  # (scripts/deploy.sh). Only a plain vX.Y.Z tag deploys.
-  deploy-platform:
-    if: ${{ startsWith(github.ref_name, 'v') && !contains(github.ref_name, '-') }}
-    permissions:
-      contents: read
-    runs-on: ubuntu-22.04
-    needs:
-      - push-manifests
-    # The deploy key is a secret of this environment, made by Terraform in
-    # common-infrastructure (github-org-admin/deploy_keys.json). It admits
-    # v* tags only (github-org/environments.json).
-    environment: deploy
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: webfactory/ssh-agent@e83874834305fe9a4a2997156cb26c5de65a8555  # v0.10.0
-        with:
-          ssh-private-key: ${{ secrets.SSH_DEPLOY_PRIVATE_KEY }}
-      - name: Update infra
-        run: ./scripts/deploy.sh "$GITHUB_REF_NAME"
+  # The deploy to platform is release-push.yml, which runs from main when
+  # this workflow completes (scripts/deploy.sh; only a plain vX.Y.Z tag
+  # deploys): its GitHub App token's federation policy can trust a workflow
+  # on main, never one on a tag.
