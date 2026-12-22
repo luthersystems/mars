@@ -103,6 +103,11 @@ jobs:
       # and only when the Corefile changed. Fakes stand in for the cluster.
       - name: Test the CoreDNS restart
         run: ./scripts/test-coredns-config.sh
+      # Which volume claims a peer gets, for chaincode in Docker as well: the
+      # k3d network below runs chaincode as a service, so it can't see those.
+      - name: Test the peer's volume claims
+        run: |
+          PYTHON="$(pipx environment --value PIPX_LOCAL_VENVS)/ansible/bin/python" ./scripts/test-fabric-peer-pvcs.sh
       - name: Test the upgrade path
         env:
           FABRIC_BIN_CACHE: ${{ runner.temp }}/fabric-bin
