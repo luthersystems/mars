@@ -73,6 +73,14 @@ they load from `grafana-dashboards/` (`/opt/grafana-dashboards` in the image,
 or the checkout with `MARS_DEV_ROOT`), so a dashboard change can be checked
 locally before it ships.
 
+`chaincode.json` is the dashboard for the chaincode itself: the time and
+calls of each phylum route, endorsement time, peers that fall behind, and
+CPU and memory by component. The route timer has one name in substrate 2.162
+and another in current releases, and the dashboard reads both, so it can stay
+open through a substrate upgrade. When peers run the chaincode in their own
+Docker, only pushprox can carry that timer to Prometheus: set
+`k8s_prometheus_pushproxy: true`.
+
 ## Demo mode
 
 With no license, `phylum.yaml` runs the shiroclient in substrate's demo mode,

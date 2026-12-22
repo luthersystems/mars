@@ -209,6 +209,10 @@ func TestDurationPanelUnits(t *testing.T) {
 func recordedUnit(metric string) string {
 	name := strings.TrimSuffix(metric, "_bucket")
 	switch {
+	// The phylum's route timer is in milliseconds under both its names,
+	// although the older one ends like Fabric's timers in seconds.
+	case name == "libduration_duration", name == "substrate_libduration":
+		return "ms"
 	case strings.HasSuffix(name, "_seconds"), strings.HasSuffix(name, "_duration"):
 		return "s"
 	case strings.HasSuffix(name, "_ms"):
@@ -489,4 +493,37 @@ func repoRoot(t *testing.T) string {
 		t.Fatal("resolve caller")
 	}
 	return filepath.Clean(filepath.Join(filepath.Dir(filename), "..", ".."))
+}
+
+// TestPhylumTimerNames checks that a query on the phylum's route timer reads
+// both of its names. Substrate 2.162 exports libduration_duration, current
+// releases substrate_libduration. A query on one name goes blank when a
+// network is upgraded, which is just when someone is watching it.
+func TestPhylumTimerNames(t *testing.T) {
+	timer := regexp.MustCompile(`\b(?:libduration_duration|substrate_libduration)_(\w+)`)
+	found := false
+	for _, expr := range exprs(readDashboard(t, "chaincode.json")) {
+		for _, m := range timer.FindAllStringSubmatch(expr, -1) {
+			found = true
+			for _, name := range []string{"libduration_duration_", "substrate_libduration_"} {
+				if !regexp.MustCompile(`\b` + name + m[1] + `\b`).MatchString(expr) {
+					t.Errorf("%s has no %s%s beside it: %s", m[0], name, m[1], expr)
+				}
+			}
+		}
+	}
+	if !found {
+		t.Error("no panel reads the phylum's route timer")
+	}
+}
+
+// TestBlockHeightChannel checks that the block height panel does not name a
+// channel. The channel's name is each network's own choice, so a fixed one
+// leaves the panel empty everywhere else.
+func TestBlockHeightChannel(t *testing.T) {
+	for _, expr := range exprs(readDashboard(t, "fabric.json")) {
+		if strings.Contains(expr, "ledger_blockchain_height") && regexp.MustCompile(`channel\s*=~?\s*"\w`).MatchString(expr) {
+			t.Errorf("the panel shows one channel only: %s", expr)
+		}
+	}
 }

@@ -322,8 +322,8 @@
       "steppedLine": false,
       "targets": [
         {
-          "expr": "ledger_blockchain_height{channel=\"luther\"}",
-          "legendFormat": "{{app_kubernetes_io_instance}}",
+          "expr": "ledger_blockchain_height and on (channel) ledger_blockchain_height{app_kubernetes_io_component=\"bcpeer\"}",
+          "legendFormat": "{{app_kubernetes_io_instance}} {{channel}}",
           "refId": "A"
         }
       ],
