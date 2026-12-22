@@ -521,6 +521,75 @@ want_orderer_render "orderer admin port is not on the load balancer" no \
 want_orderer_render "orderer admin port follows adminPort" yes \
   "containerPort: 9053" deployment.yaml ${cp_on} --set channelParticipation.adminPort=9053
 
+# fabric-peer Docker chaincode fetches the substrate archive from S3 in an
+# init container. A local cluster (local=true) has no bucket or credentials,
+# so the copy would fail and the peer never start: local mode leaves it out.
+peer_docker_render() {
+  helm template fabric-peer0-org1 "${PEER_CHART}" \
+    --set serviceAccount.name=sa --set dlt.organization=org1 \
+    --set dlt.domain=example.com --set dlt.cryptoConfigSecret=crypto \
+    --set dockerChaincode=true "$@" 2>&1
+}
+if peer_docker_render | grep -x "        - name: chaincode-archive-bootstrap" >/dev/null; then
+  echo "OK:   docker chaincode peer fetches the substrate archive"
+else
+  echo "FAIL: docker chaincode peer has no chaincode-archive-bootstrap"
+  fail=1
+fi
+if peer_docker_render --set local=true | grep -e chaincode-archive-bootstrap -e "aws s3" >/dev/null; then
+  echo "FAIL: local docker chaincode peer still fetches from S3"
+  fail=1
+else
+  echo "OK:   local docker chaincode peer skips the S3 archive fetch"
+fi
+
+# The fabric-cli chart fetches the same archive the same way, and local mode
+# leaves its copy out too.
+cli_docker_render() {
+  helm template fabric-cli0-org1 "${CLI_CHART}" \
+    --set serviceAccount.name=sa --set dlt.organization=org1 \
+    --set dlt.domain=example.com --set dlt.cryptoConfigSecret=crypto \
+    --set dockerChaincode=true "$@" 2>&1
+}
+if cli_docker_render | grep -x "        - name: chaincode-archive-bootstrap" >/dev/null; then
+  echo "OK:   docker chaincode CLI fetches the substrate archive"
+else
+  echo "FAIL: docker chaincode CLI has no chaincode-archive-bootstrap"
+  fail=1
+fi
+if cli_docker_render --set local=true | grep -e chaincode-archive-bootstrap -e "/chaincodes/" >/dev/null; then
+  echo "FAIL: local docker chaincode CLI still fetches from S3"
+  fail=1
+else
+  echo "OK:   local docker chaincode CLI skips the S3 archive fetch"
+fi
+
+# A Docker chaincode peer must not start before its dind sidecar has written
+# the Docker client certificates: the peer reads them once, and without them
+# its /healthz fails until the startup probe restarts it.
+if peer_docker_render | grep -F "[ -s /docker-tls/client/ca.pem ]; do sleep 1; done" >/dev/null; then
+  echo "OK:   docker chaincode peer waits for the Docker client certificates"
+else
+  echo "FAIL: docker chaincode peer starts without waiting for the Docker client certificates"
+  fail=1
+fi
+if peer_docker_render --set dockerChaincode=false | grep -F "docker-tls/client/cert.pem" >/dev/null; then
+  echo "FAIL: a peer without Docker chaincode waits for Docker certificates"
+  fail=1
+else
+  echo "OK:   a peer without Docker chaincode starts at once"
+fi
+
+# A Fabric 2.5 peer cannot build in-peer chaincode through an http://
+# Docker endpoint (the deployment template says why): keep it tcp://.
+if peer_docker_render | grep -A1 -x "            - name: CORE_VM_ENDPOINT" |
+  grep -x "              value: tcp://localhost:2376" >/dev/null; then
+  echo "OK:   docker chaincode peer reaches Docker at tcp://localhost:2376"
+else
+  echo "FAIL: docker chaincode peer CORE_VM_ENDPOINT is not tcp://localhost:2376"
+  fail=1
+fi
+
 # fabric-peer tiered ledger storage (blockArchive): off by default; on, the
 # block-archiver sidecar runs archive-blocks from the snapshot archiver image
 # and the peer mounts the archive volume at the same path (the symlinks point

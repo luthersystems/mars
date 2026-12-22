@@ -1,0 +1,102 @@
+---
+# What makes the roles run on a local k3d cluster instead of EKS. Each value
+# replaces an AWS default; the reason is beside it. The plays here call only
+# the roles a deployed network runs, so these values are the whole of the
+# difference. fabric-network-builder's k3d.sh copies this file into the
+# inventory it runs the plays with (its k3d/inventories/k3d, or an app
+# repository's); files of that inventory that sort after "generated"
+# override it.
+
+# kubectl and helm are in the mars image, and KUBECONFIG points at the k3d
+# cluster (fabric-network-builder's k3d.sh writes it). mars_local skips the
+# EKS login and the binary downloads, keeps chart files under /tmp/k8s, and
+# turns off the charts' zone nodeSelector and the PV label selectors on the
+# claims: those select volumes Terraform makes on AWS.
+mars_local: true
+kubectl_config_path: "{{ lookup('env', 'KUBECONFIG') }}"
+
+# The bastion runs the fabric scripts from /opt/hyperledger/fabric/scripts,
+# which k8s_fabric_scripts stages there. In local mode the role stages
+# nothing, so run them from the roles in the image (or the MARS_DEV checkout)
+# and keep the scripts' work files under the writable /tmp.
+k8s_fabric_scripts_dir: /opt/ansible/roles/k8s_fabric_scripts/files/scripts
+k8s_fabric_scripts_workdir: /tmp/fabric
+
+# k3s ships the local-path provisioner as its default storage class. gp2 is
+# an EBS class.
+k8s_fabric_peer_storage_class: local-path
+k8s_fabric_orderer_storage_class: local-path
+k8s_fabric_ca_storage_class: local-path
+
+# One node: no zones to spread across. The roles index these lists by
+# replica, so they need one entry per orderer and per peer; sized from
+# env.yaml so that a bigger network needs no change here.
+k8s_fabric_network_azs: "{{ [''] * ([num_orderers | int, num_peers | int] | max) }}"
+
+# k3s's own Corefile answers host.k3d.internal and the node names from this
+# file. k8s_coredns_config replaces that Corefile, so keep the file in it.
+k8s_coredns_config_node_hosts: /etc/coredns/NodeHosts
+# The orderers start right after the Corefile changes and dial the rewritten
+# names, so the role rolls CoreDNS and waits for it.
+k8s_coredns_config_restart: true
+
+# Each Fabric node name to the Service its chart makes, for
+# k8s_coredns_config (fabric.yaml), derived from the network size so that
+# env.yaml stays the one place it is set.
+k3d_fabric_orderer_domain_root: "{{ k8s_fabric_network_orderer_domain_root | default('', true) or k8s_fabric_network_domain_root }}"
+k8s_coredns_config_host_rewrites: >-
+  {%- set r = [] -%}
+  {%- for i in range(num_orderers | int) -%}
+  {%- set _ = r.append({'query': 'orderer' ~ i ~ '.' ~ k3d_fabric_orderer_domain_root,
+                        'target': 'fabric-orderer' ~ i ~ '.fabric-orderer.svc.cluster.local'}) -%}
+  {%- endfor -%}
+  {%- for org in k3d_fabric_orgs -%}
+  {%- set _ = r.append({'query': 'ca.' ~ org.name ~ '.' ~ k8s_fabric_network_domain_root,
+                        'target': 'fabric-ca-' ~ org.name ~ '.fabric-' ~ org.name ~ '.svc.cluster.local'}) -%}
+  {%- for i in range(org.peers) -%}
+  {%- set _ = r.append({'query': 'peer' ~ i ~ '.' ~ org.name ~ '.' ~ k8s_fabric_network_domain_root,
+                        'target': 'fabric-peer' ~ i ~ '-' ~ org.name ~ '.fabric-' ~ org.name ~ '.svc.cluster.local'}) -%}
+  {%- endfor -%}
+  {%- endfor -%}
+  {{ r }}
+
+# fabric-network-builder makes a channel genesis block and no system channel
+# (channel-artifacts/luther.block), so the orderers boot with the channel
+# participation API on and join the channel with osnadmin, as Fabric 3 does.
+k8s_fabric_orderer_channel_participation: true
+
+# The orgs of the network, in the shapes the channel and chaincode roles take,
+# derived from num_orgs and num_peers so that env.yaml stays the one place a
+# network size is set.
+k3d_fabric_orgs: >-
+  {%- set orgs = [] -%}
+  {%- for i in range(1, (num_orgs | int) + 1) -%}
+  {%- set _ = orgs.append({'name': 'org' ~ i, 'msp': 'Org' ~ i ~ 'MSP', 'peers': num_peers | int}) -%}
+  {%- endfor -%}
+  {{ orgs }}
+# Any one org's peer endorses, as in a deployed network of one org.
+k3d_fabric_endorsement_policy: >-
+  OR({%- for org in k3d_fabric_orgs -%}{{ '' if loop.first else ',' }}'{{ org.msp }}.member'{%- endfor -%})
+
+# phylum.yaml: the phylum's name, and the base64 of a substrate license file.
+# With no license the shiroclient runs in substrate's demo mode.
+k3d_phylum_name: app
+k3d_substrate_license: ""
+# The phylum init script's transaction timeouts (the peer role's default).
+k8s_fabric_peer_chaincode_invoke_timeout: 5s
+
+# Prometheus and Grafana (monitoring.yaml). No Amazon Managed Prometheus
+# workspace here, so no remote write: Grafana queries this Prometheus. A
+# week of samples on a small volume is plenty for a laptop network.
+k8s_prometheus_remote_write: false
+k8s_prometheus_extra_values:
+  server:
+    retention: 7d
+    persistentVolume:
+      size: 4Gi
+# The upstream grafana chart (Grafana 12.3, which gcx needs), the dashboards
+# mars ships, and the local admin password: the cluster is on the caller's
+# machine only.
+k3d_grafana_chart_version: 10.5.15
+k3d_grafana_dashboards_dir: /opt/grafana-dashboards
+k3d_grafana_admin_password: admin

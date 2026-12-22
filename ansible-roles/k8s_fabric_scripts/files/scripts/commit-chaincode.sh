@@ -14,6 +14,7 @@ NAMESPACE="fabric-$ORG"
 source "${BASH_SOURCE%/*}/channel-utils.sh"
 
 pod="$(select_first_cli_pod "$ORG" 0)"
+use_collections_file "$pod"
 
 org_peer() {
   local org_domain="$1"

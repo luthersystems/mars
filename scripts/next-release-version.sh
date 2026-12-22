@@ -2,7 +2,7 @@
 # Compute the next release version tag from the latest tag/release.
 #
 # Used by .github/workflows/mars-release-dispatch.yml so the on-demand release
-# can be cut by automation (the official Claude App identity) without a human
+# can be cut by automation (the luther-release-tag App) without a human
 # hand-picking a tag. This script is the ONLY sanctioned way to choose that
 # version.
 #

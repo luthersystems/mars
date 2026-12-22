@@ -95,10 +95,87 @@ jobs:
       # helm stands in for the cluster.
       - name: Test the chaincode environment
         run: ./scripts/test-chaincode-env.sh
+      # The launch check after each upgraded peer and the per-chaincode
+      # collections file. A fake kubectl stands in for the cluster.
+      - name: Test the chaincode scripts
+        run: ./scripts/test-chaincode-scripts.sh
+      # k8s_coredns_config rolls CoreDNS only when asked (a local network),
+      # and only when the Corefile changed. Fakes stand in for the cluster.
+      - name: Test the CoreDNS restart
+        run: ./scripts/test-coredns-config.sh
       - name: Test the upgrade path
         env:
           FABRIC_BIN_CACHE: ${{ runner.temp }}/fabric-bin
         run: ./scripts/test-fabric3-upgrade.sh
+  # A Fabric network on a k3d cluster made by the roles in this checkout, as
+  # they make a deployed one (local/k3d, docs/local-k3d.md): 3 orderers, a
+  # CA, a peer, the channel and the substrate chaincode as a service. The
+  # other tests fake the cluster; this one runs the charts, the scripts and
+  # the chaincode lifecycle on a real one. The roles come from the checkout,
+  # mounted over the published image's (MARS_DEV_ROOT), so a role change is
+  # tested before a release carries it.
+  # mars's local/k3d plays on a k3d cluster (docs/local-k3d.md), with this
+  # checkout's roles: fabric-network-builder's k3d/k3d.sh, pinned at FNB_REF,
+  # makes the cluster and crypto material and runs them with MARS_DEV_ROOT.
+  k3d-fabric:
+    name: fabric network on k3d
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      K3D_VERSION: v5.9.0
+      K3D_SHA256: 06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0
+      FNB_REF: 2ff60dce205eeb763e5aae7da2e00a11b4371cf0
+      MARS_DEV_ROOT: ${{ github.workspace }}
+      # A fixed image for Ansible, kubectl and helm, so the job tests this
+      # checkout's roles and plays and not whatever latest is that day.
+      MARS_IMAGE: luthersystems/mars:v0.152.0
+    steps:
+      # No token left in .git/config: the workspace is mounted into the
+      # containers that k3d.sh, another repository's script, runs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: luthersystems/fabric-network-builder
+          ref: ${{ env.FNB_REF }}
+          path: .fnb
+          persist-credentials: false
+      - name: Install k3d
+        run: |
+          bin="${RUNNER_TEMP}/k3d"
+          curl -fsSLo "$bin" "https://github.com/k3d-io/k3d/releases/download/${K3D_VERSION}/k3d-linux-amd64"
+          echo "${K3D_SHA256}  ${bin}" | sha256sum -c -
+          sudo install -m 0755 "$bin" /usr/local/bin/k3d
+      - name: Bring the network up
+        run: .fnb/k3d/k3d.sh up
+      - name: Check the network
+        run: .fnb/k3d/k3d.sh check
+      # The roles must leave a running network alone on a second run.
+      - name: Run the roles again
+        run: .fnb/k3d/k3d.sh fabric && .fnb/k3d/k3d.sh check
+      # monitoring.yaml: the prometheus role without remote write, and
+      # Grafana with this checkout's dashboards. Prometheus must reach the
+      # peer's and orderers' metrics, as it does on EKS.
+      - name: Prometheus and Grafana
+        run: |
+          .fnb/k3d/k3d.sh monitoring
+          .fnb/k3d/k3d.sh kubectl -n grafana rollout status deploy/grafana --timeout=180s
+          for i in $(seq 1 30); do
+            up="$(.fnb/k3d/k3d.sh kubectl -n prometheus exec deploy/prometheus-server -c prometheus-server -- \
+              wget -qO- 'http://localhost:9090/api/v1/query?query=count(up{app_kubernetes_io_component=~"bcpeer|bcord"}==1)')"
+            echo "$up"
+            echo "$up" | grep -q '"value":\[[^]]*,"[1-9]' && exit 0
+            sleep 10
+          done
+          exit 1
+      - name: Show the cluster
+        if: failure()
+        run: |
+          .fnb/k3d/k3d.sh kubectl get pods,pvc -A -o wide || true
+          .fnb/k3d/k3d.sh kubectl get events -A --sort-by=.lastTimestamp | tail -n 50 || true
   build:
     name: ${{ matrix.image }} - ${{ matrix.arch }} docker build
     needs: changes
@@ -156,7 +233,7 @@ jobs:
     # then fails the gate below. A gate that did not run, or was skipped,
     # could count as passing for the required check.
     if: always()
-    needs: [changes, go-test, fabric3-upgrade, build]
+    needs: [changes, go-test, fabric3-upgrade, k3d-fabric, build]
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     steps:

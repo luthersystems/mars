@@ -1,0 +1,87 @@
+---
+# Prometheus and Grafana on the local k3d network, so the metrics and
+# dashboards of a deployed network can be read and debugged locally.
+#
+# Prometheus comes from the same prometheus role (and chart, version and
+# scrape jobs) that deployed clusters run. Its only local difference is
+# k8s_prometheus_remote_write: false (local.yaml): with no Amazon Managed
+# Prometheus workspace, Grafana reads this Prometheus directly. The peer,
+# orderer, shiroclient and oracle Services carry prometheus.io/scrape, so the
+# chart's service job finds them as on EKS, and its cAdvisor job gives each
+# pod's CPU and memory.
+#
+# Grafana stands in for Amazon Managed Grafana, which a local cluster does not
+# have, so mars has no role for it: this play installs the upstream chart and
+# loads mars's own dashboards (grafana-dashboards/, /opt/grafana-dashboards in
+# the image) with Prometheus as the default data source, the one the
+# dashboards query. Grafana 12 or later, because gcx, Grafana's CLI for
+# agents, needs it.
+#
+# luthersystems/fabric-network-builder's `k3d/k3d.sh monitoring` runs it on a
+# cluster that fabric.yaml made.
+
+- name: Prometheus scrapes the network
+  hosts: tag_Component_bastion
+  gather_facts: false
+  roles:
+    - prometheus
+
+- name: Grafana shows mars's dashboards
+  hosts: tag_Component_bastion
+  gather_facts: false
+  vars:
+    k3d_grafana_dashboards: "{{ lookup('grafana_dashboard_dir', k3d_grafana_dashboards_dir) }}"
+  tasks:
+    - name: Add grafana repository
+      kubernetes.core.helm_repository:
+        name: grafana
+        repo_url: https://grafana.github.io/helm-charts
+
+    - name: Install grafana
+      kubernetes.core.helm:
+        name: grafana
+        chart_ref: grafana/grafana
+        chart_version: "{{ k3d_grafana_chart_version }}"
+        namespace: grafana
+        create_namespace: true
+        update_repo_cache: true
+        wait: true
+        values:
+          adminUser: admin
+          adminPassword: "{{ k3d_grafana_admin_password }}"
+          testFramework:
+            enabled: false
+          # A local cluster only: anyone who can reach the port-forward
+          # reads the dashboards without a login.
+          grafana.ini:
+            auth.anonymous:
+              enabled: true
+              org_role: Viewer
+          datasources:
+            datasources.yaml:
+              apiVersion: 1
+              datasources:
+                - name: Prometheus
+                  uid: prometheus
+                  type: prometheus
+                  access: proxy
+                  url: http://prometheus-server.prometheus.svc.cluster.local
+                  isDefault: true
+          dashboardProviders:
+            dashboardproviders.yaml:
+              apiVersion: 1
+              providers:
+                - name: mars
+                  folder: mars
+                  type: file
+                  disableDeletion: true
+                  options:
+                    path: /var/lib/grafana/dashboards/mars
+          dashboards:
+            mars: >-
+              {%- set d = {} -%}
+              {%- for name, board in k3d_grafana_dashboards.items() -%}
+              {%- set _ = d.update({name | regex_replace('\.json$', ''): {'json': board | to_json}}) -%}
+              {%- endfor -%}
+              {{ d }}
+      environment: "{{ kubectl_env }}"

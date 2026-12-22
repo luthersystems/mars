@@ -9,6 +9,28 @@ k8s_fabric_chaincode_external_orgs: []
 #   domain: example.com
 k8s_fabric_chaincode_external: false
 k8s_fabric_chaincode_ccaas: false
+# The first part of the names an external or CCaaS chaincode's servers get:
+# each peer's Helm release and Service is
+# <prefix>-<version with dashes>-peer<N>, and the package's label, which
+# the peer dials through connection.json, is <prefix>-<version>. The names
+# hold no chaincode name, so two chaincodes at one version in one org would
+# share a release, and the second install would point the first one's
+# server at the second's package. A channel with several chaincodes gives
+# each its own prefix, such as substrate-orders; the role stops a run that
+# would take over a server another chaincode's run created at the same
+# version (each Service records its chaincode). The default keeps the names
+# a network with one chaincode has always had, so its servers are not
+# replaced. Set it before a chaincode's first install at a version: a peer
+# keeps a package it already has, and that package dials the server named
+# when it was installed, so a new prefix takes effect at the next version.
+# The role removes only the servers named by the current prefix, since an
+# old prefix may still name another chaincode's: after a change, remove the
+# old prefix's servers by hand (helm uninstall) once the new version is
+# committed.
+# It must be a DNS label (lowercase letters, digits and dashes, starting
+# with a letter), and the release name it makes at most 53 characters;
+# the role checks both before it installs anything.
+k8s_fabric_chaincode_service_prefix: substrate
 k8s_fabric_chaincode_loglevel: info
 # The chaincode's soft memory limit, passed to it as GOMEMLIMIT: a byte
 # count above zero with an optional unit (B, KiB, MiB, GiB or TiB), such as
@@ -32,3 +54,10 @@ k8s_fabric_chaincode_ccid_override: ""
 k8s_fabric_chaincode_domain_root: "luther.systems"
 # Orderer org domain; empty means it shares the domain root.
 k8s_fabric_chaincode_orderer_domain_root: "{{ k8s_fabric_network_orderer_domain_root | default('') }}"
+# A collections config for this chaincode alone, as a path on the deploy
+# host. The approve, readiness and commit scripts copy it into each CLI pod
+# they use and pass it instead of the CLI pod's channel-wide file
+# (k8s_fabric_cli_collections). Set it when the channel's chaincodes each
+# have their own collections; a run per chaincode then gives each its own
+# file. Empty keeps the CLI pod's file, as before.
+k8s_fabric_chaincode_collections_file: ""

@@ -161,7 +161,7 @@ RUN chmod -R a+rX ${TF_PLUGIN_CACHE_DIR}
 # tag at go.mod's toolchain version (TestGoBuilderMatchesToolchain checks it).
 # Pinned by digest, as build-harden is, so every build of a release uses the
 # same builder image.
-FROM golang:1.27.4-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea AS mars-cli
+FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS mars-cli
 ARG TARGETARCH
 ARG MARS_VERSION=dev
 WORKDIR /src
@@ -247,6 +247,10 @@ RUN ssh-keyscan -H bitbucket.org >> /etc/ssh/known_hosts && test -n "$(cat /etc/
 
 COPY ansible-roles /opt/ansible/roles
 COPY ansible-plugins /opt/ansible/plugins
+# The plays and local settings of the k3d network (docs/local-k3d.md).
+# fabric-network-builder's k3d/k3d.sh runs them from the image, so a local
+# network runs the plays of the same mars release as the roles.
+COPY local/k3d /opt/mars/local/k3d
 ENV ANSIBLE_LOOKUP_PLUGINS=/opt/ansible/plugins/lookup
 ENV ANSIBLE_FILTER_PLUGINS=/opt/ansible/plugins/filters
 ENV ANSIBLE_ROLES_PATH=/opt/ansible/roles

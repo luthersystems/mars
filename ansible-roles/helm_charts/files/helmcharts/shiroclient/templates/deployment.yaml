@@ -121,8 +121,16 @@ spec:
               value: {{ .Values.dlt.organization }}
             - name: DOMAIN_NAME
               value: {{ .Values.dlt.domain }}
+            {{- if .Values.substrate.demoMode }}
+            # No license: substrate's demo mode, which stops the network
+            # after 1,500 blocks or 7 days. For local networks only (local/k3d
+            # in mars); a deployed network sets substrate.license.
+            - name: SHIROCLIENT_CLIENT_DEMO_MODE
+              value: "true"
+            {{- else }}
             - name: SHIROCLIENT_CLIENT_LICENSE_FILE
               value: /opt/license/license.yaml
+            {{- end }}
             {{- if .Values.licenseState.enabled }}
             - name: SHIROCLIENT_LICENSE_STATE_DIR
               value: {{ .Values.licenseState.mountPath | quote }}

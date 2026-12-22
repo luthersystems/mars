@@ -6,3 +6,18 @@
 #   query:  The requested dns name
 #   target: The (internal) dns name matching the query
 k8s_coredns_config_host_rewrites: []
+
+# k8s_coredns_config_node_hosts is the path, inside the CoreDNS pod, of a hosts
+# file to answer from before the cluster names. Empty (the default) leaves it
+# out, as on EKS. k3s mounts its node names and host.k3d.internal at
+# /etc/coredns/NodeHosts and its own Corefile answers from it; this role
+# replaces that Corefile, so a k3s cluster sets the path to keep those names.
+k8s_coredns_config_node_hosts: ""
+
+# k8s_coredns_config_restart rolls CoreDNS after a Corefile change and waits
+# for it, so the new names resolve when the role returns (tasks/main.yml says
+# why). Off by default: a deployed network's CoreDNS picks the change up by
+# itself within about two minutes, and turning it on there would restart the
+# cluster's DNS once on every network at the next deploy. A new local
+# network, whose next plays dial the rewritten names at once, turns it on.
+k8s_coredns_config_restart: false

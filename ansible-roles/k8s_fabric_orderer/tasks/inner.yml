@@ -79,6 +79,6 @@
       FABRIC_ORDERER_CLIENT_AUTH: "{{ k8s_fabric_orderer_client_auth | bool | lower }}"
       PAUSING_AT: orderer
       WHICH: "{{ item }}"
-      CHANNEL: luther
+      CHANNEL: "{{ k8s_fabric_channel_name | default('luther') }}"
       ORDERERC: "{{ k8s_fabric_orderer_cluster_size }}"
       PEER_ORG: none

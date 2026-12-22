@@ -5,6 +5,17 @@ k8s_prometheus_region: ""
 k8s_prometheus_iam_arn: ""
 k8s_prometheus_workspace_id: ""
 
+# k8s_prometheus_remote_write sends the samples to the Amazon Managed
+# Prometheus workspace above, as on EKS, where Grafana reads them. A cluster
+# with no workspace (the local k3d network, mars local/k3d/monitoring.yaml)
+# turns it off and queries this Prometheus directly.
+k8s_prometheus_remote_write: true
+
+# k8s_prometheus_extra_values are chart values merged over the role's, for
+# what one cluster needs and the others do not (a local cluster's smaller
+# retention, an extra scrape job).
+k8s_prometheus_extra_values: {}
+
 # add legacy pushproxy for non-external chaincode
 k8s_prometheus_pushproxy: false
 k8s_prometheus_pushproxy_helm_chart_path: "{{kubectl_asset_root_path}}/pushprox"

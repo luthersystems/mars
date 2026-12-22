@@ -1,0 +1,44 @@
+---
+# One org: its CA, peers and peer CLIs, with the settings of
+# sandbox-infrastructure-template's fabric_ca.yaml and fabric_peer.yaml.
+- name: CA is provisioned
+  include_role:
+    name: k8s_fabric_ca
+  vars:
+    k8s_fabric_ca_org: "org{{ org_index }}"
+    k8s_fabric_ca_keyfile: priv_sk
+    k8s_fabric_ca_separate_pvc: true
+    k8s_fabric_ca_az: ""
+    k8s_fabric_ca_crypto_config: "{{ k8s_fabric_crypto_config }}"
+    k8s_fabric_ca_crypto_config_secret_name: fabric-crypto-config
+
+- name: Peers are provisioned
+  include_role:
+    name: k8s_fabric_peer
+  vars:
+    k8s_fabric_peer_org: "org{{ org_index }}"
+    k8s_fabric_peer_msp: "Org{{ org_index }}MSP"
+    k8s_fabric_peer_org_size: "{{ num_peers }}"
+    k8s_fabric_peer_separate_pvc: true
+    k8s_fabric_peer_docker_socket: ""
+    k8s_fabric_peer_azs: "{{ k8s_fabric_network_azs }}"
+    k8s_fabric_peer_chaincode_ccaas: yes
+    k8s_fabric_peer_chaincode_docker: no
+    k8s_fabric_peer_crypto_config: "{{ k8s_fabric_crypto_config }}"
+    k8s_fabric_peer_crypto_config_secret_name: fabric-crypto-config
+
+- name: Peer CLIs are provisioned
+  include_role:
+    name: k8s_fabric_cli
+  vars:
+    k8s_fabric_cli_org: "org{{ org_index }}"
+    k8s_fabric_cli_msp: "Org{{ org_index }}MSP"
+    k8s_fabric_cli_org_size: "{{ num_peers }}"
+    k8s_fabric_cli_azs: "{{ k8s_fabric_network_azs }}"
+    k8s_fabric_cli_chaincode_docker: no
+    k8s_fabric_cli_crypto_config: "{{ k8s_fabric_crypto_config }}"
+    k8s_fabric_cli_crypto_config_secret_name: fabric-crypto-config
+    k8s_fabric_cli_channel_artifacts: "{{ k8s_fabric_channel_artifacts }}"
+    k8s_fabric_cli_channel_artifacts_configmap_name: fabric-channel-artifacts
+    k8s_fabric_cli_collections: "{{ k8s_fabric_collections }}"
+    k8s_fabric_cli_collections_configmap_name: fabric-collections

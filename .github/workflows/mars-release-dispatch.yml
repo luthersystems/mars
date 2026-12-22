@@ -12,12 +12,15 @@ name: Release (dispatch)
 # commit has no release yet, and the version is vMAJOR.MINOR.PATCH without
 # leading zeros, not tagged yet and newer than the latest tag of its major.
 #
-# release_token: claude-app, because the tag must start mars-release.yml
-# (the multi-arch images, and the .mars-version bump in ui-infrastructure).
-# GitHub starts no workflow for a tag the default GITHUB_TOKEN creates, so the
-# official Claude App creates the release. Claude runs only the one command
-# the shared workflow builds and checks. mars-release.yml also refuses a
-# stable tag that is not on main.
+# release_token: app, because the tag must start mars-release.yml (the
+# multi-arch images, and the .mars-version bump in ui-infrastructure). GitHub
+# starts no workflow for a tag the default GITHUB_TOKEN creates, so the
+# luther-release-tag App creates the release. Its key lives only in KMS: the
+# shared workflow sends this run's OIDC token to a broker
+# (common-infrastructure github-org-admin/release_tag_app.tf), which checks
+# the run is the shared workflow on main and returns a one-hour token for this
+# repository only. No stored key or secret is involved. mars-release.yml also
+# refuses a stable tag that is not on main.
 #
 # bump: patch | minor. mars's cadence is minor (v0.142.0 -> v0.143.0), so
 # that is the default; patch is for a hotfix rebuild.
@@ -93,13 +96,13 @@ jobs:
     # caller grants exactly what the shared workflow uses.
     permissions:
       actions: read # read the mars-ci.yml runs for the release commit
-      contents: read # verify the release; the Claude App token creates it
-      id-token: write # Bedrock role and the Claude App token
-    uses: luthersystems/.github/.github/workflows/release-tag.yml@4e8bf04a35502684326dbb61d74b770dde397024 # v1.10.0
+      contents: read # verify the release; the release App's token creates it
+      id-token: write # the OIDC token the release broker checks
+    uses: luthersystems/.github/.github/workflows/release-tag.yml@b4e3d8ac02d5cb8d253580272805a653457e16a2 # v1.14.0
     with:
       version: ${{ needs.version.outputs.version }}
       dry_run: ${{ inputs.dry_run }}
       ci_workflow: mars-ci.yml
       ci_wait_minutes: 20
-      release_token: claude-app
+      release_token: app
       notes: changes

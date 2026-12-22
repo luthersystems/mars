@@ -12,6 +12,7 @@ NAMESPACE="fabric-$ORG"
 source "${BASH_SOURCE%/*}/channel-utils.sh"
 
 pod="$(select_first_cli_pod "$ORG" 0)"
+use_collections_file "$pod"
 
 if ! package_id="$(chaincodePackageID "$pod" "$CC_NAME" "$CC_VERSION")"; then
     echo "chaincode not installed on peer" >&2

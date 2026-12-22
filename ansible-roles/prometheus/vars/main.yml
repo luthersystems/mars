@@ -1,2 +1,35 @@
 ---
 # vars file for prometheus
+
+# The chart values the role installs: the common part, then the Amazon
+# Managed Prometheus part when k8s_prometheus_remote_write is on, then
+# k8s_prometheus_extra_values. On EKS (the defaults) this is the same set of
+# values the role has always installed.
+k8s_prometheus_common_values:
+  serviceAccounts:
+    server:
+      name: prometheus
+  alertmanager:
+    enabled: false
+  extraScrapeConfigs: "{{lookup('template', 'extra_scrape_configs.yaml.j2')}}"
+
+# The server's IRSA role signs the remote write to the AMP workspace.
+k8s_prometheus_remote_write_values:
+  serviceAccounts:
+    server:
+      annotations:
+        eks.amazonaws.com/role-arn: "{{ k8s_prometheus_iam_arn }}"
+  server:
+    remoteWrite:
+      - url: "https://aps-workspaces.{{ k8s_prometheus_region }}.amazonaws.com/workspaces/{{ k8s_prometheus_workspace_id }}/api/v1/remote_write"
+        sigv4:
+          region: "{{ k8s_prometheus_region }}"
+        queue_config:
+          max_samples_per_send: 1000
+          max_shards: 200
+          capacity: 2500
+
+k8s_prometheus_values: >-
+  {{ k8s_prometheus_common_values
+     | combine(k8s_prometheus_remote_write_values if k8s_prometheus_remote_write | bool else {}, recursive=True)
+     | combine(k8s_prometheus_extra_values, recursive=True) }}
