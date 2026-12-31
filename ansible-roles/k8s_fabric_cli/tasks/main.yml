@@ -104,6 +104,12 @@
       checksums:
         core-config: "{{ (k8s_fabric_cli_core_config.resources[0].data | to_json(sort_keys=True) | hash('sha256')) if (k8s_fabric_cli_core_config.resources | default([]) | length > 0) else '' }}"
         crypto-config: "{{ (k8s_fabric_cli_crypto_config | hash('sha256')) if (k8s_fabric_cli_crypto_config | default('') | length > 0) else '' }}"
+        # The pod copies collections.json at start, and the approve and commit
+        # scripts read that copy. Without a restart, a new collection would be
+        # left out of the chaincode definition with no error, and the role
+        # commits a definition only once per chaincode version, so it would stay
+        # out until the next version.
+        collections: "{{ (k8s_fabric_cli_collections | hash('sha256')) if (k8s_fabric_cli_collections | default('') | length > 0) else '' }}"
       global:
         lutherEnv: "{{luther_env}}"
         hyperledger:
