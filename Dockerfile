@@ -16,7 +16,12 @@ RUN apt update -y && apt install --no-install-recommends -yq \
   git
 
 RUN mkdir -p /tmp/keyrings /tmp/sources.list.d
-RUN curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.28/deb/Release.key | gpg --dearmor -o /tmp/keyrings/kubernetes-apt-keyring.gpg
+# The Kubernetes key is one key for every version, but each version's directory
+# has its own copy. The copies of versions out of support (v1.28 here, up to at
+# least v1.31) expired on 2026-12-29 and are not renewed, and apt then refuses
+# the repository. v1.35's copy is renewed to 2029-02-22 and signs v1.28 too, so
+# this takes the key from there and leaves the kubectl version as it is.
+RUN curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.35/deb/Release.key | gpg --dearmor -o /tmp/keyrings/kubernetes-apt-keyring.gpg
 RUN echo "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v1.28/deb/ /" | tee /tmp/sources.list.d/kubernetes.list
 RUN curl -fsSL https://apt.releases.hashicorp.com/gpg | gpg --dearmor -o /tmp/keyrings/hashicorp-apt-keyring.gpg
 RUN echo "deb [signed-by=/etc/apt/keyrings/hashicorp-apt-keyring.gpg] https://apt.releases.hashicorp.com $(lsb_release -cs) main" | tee /tmp/sources.list.d/hashicorp.list
