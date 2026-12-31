@@ -6,8 +6,10 @@
 
 - name: Add an apt signing key for Kubernetes
   ansible.builtin.apt_key:
-    # the signing key is shared across versions
-    url: "https://pkgs.k8s.io/core:/stable:/v1.29/deb/Release.key"
+    # The signing key is shared across versions. Take it from a version that is
+    # in support: the copies of older versions expired on 2026-12-29. apt_key
+    # ignores an expired copy on the host, so a rerun imports the renewed one.
+    url: "https://pkgs.k8s.io/core:/stable:/v1.35/deb/Release.key"
     id: DE15B14486CD377B9E876E1A234654DA9A296436
     state: present
   when:
