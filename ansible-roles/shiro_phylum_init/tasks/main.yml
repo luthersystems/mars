@@ -10,7 +10,33 @@
   environment: "{{ kubectl_env | combine(extra_env_vars) }}"
   vars:
     extra_env_vars:
+      NAMESPACE: "{{ shiro_phylum_init_namespace }}"
       SHIRO_TX_COMMIT_TIMEOUT: "{{ k8s_fabric_peer_chaincode_invoke_timeout }}"
       SHIRO_TX_TIMEOUT: "{{ k8s_fabric_peer_chaincode_invoke_timeout }}"
+      SHIRO_MIGRATIONS: "{{ shiro_phylum_init_migrations | string }}"
+      SHIRO_VOTE_FITS: "{{ shiro_phylum_init_fits }}"
+      SHIRO_VOTE_SOURCE: "{{ shiro_phylum_init_source }}"
+      SHIRO_VOTE_EMERGENCY: "{{ shiro_phylum_init_emergency | bool | lower }}"
   register: init_result
-  changed_when: '"Phylum version is initialized and in service" not in init_result.stderr'
+  # 4: the version waits for the organizations' vote. Not a failure of this
+  # task; the tasks below decide what it means for the play.
+  failed_when: init_result.rc not in [0, 4]
+  changed_when: '"Phylum version is initialized and in service" not in init_result.stdout'
+
+- name: Record whether the version waits for a vote
+  set_fact:
+    shiro_phylum_init_waiting: "{{ init_result.rc | default(0) == 4 }}"
+
+# A stop, and not a warning: a play that went on would roll the application
+# against the old version, and a green run would say that the release is done.
+- name: The version has its votes
+  assert:
+    that: not shiro_phylum_init_waiting
+    quiet: true
+    fail_msg: >-
+      WAITING FOR VOTES, not an error:
+      {{ init_result.stderr_lines | default([]) | select('search', "^Phylum version waits") | join(' ') }}.
+      The organizations vote on version
+      {{ shiro_phylum_init_version or shiro_phylum_version }} now. Run this
+      deploy again after the vote, with no change.
+  when: not shiro_phylum_init_wait_ok | bool

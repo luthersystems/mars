@@ -68,6 +68,15 @@ channels:
         chaincodeQuery: true
         ledgerQuery: true
         eventSource: true
+{{- range $o := $n.otherOrgs }}
+{{- $od := printf "%s.%s" $o.org ($o.domain | default $n.domain) }}
+{{- $op := printf "%s.%s" ($o.peer | default $n.peer) $od }}
+      {{ $op }}:
+        endorsingPeer: true
+        chaincodeQuery: true
+        ledgerQuery: false
+        eventSource: false
+{{- end }}
       policies:
       queryChannelConfig:
         minResponses: 1
@@ -85,6 +94,15 @@ organizations:
       - {{ $peer }}
     certificateAuthorities:
       - {{ $ca }}
+{{- range $o := $n.otherOrgs }}
+{{- $od := printf "%s.%s" $o.org ($o.domain | default $n.domain) }}
+{{- $op := printf "%s.%s" ($o.peer | default $n.peer) $od }}
+  {{ $o.org }}:
+    mspid: {{ $o.mspID }}
+    cryptoPath: peerOrganizations/{{ $od }}/users/{username}@{{ $od }}/msp
+    peers:
+      - {{ $op }}
+{{- end }}
   ordererorg:
     mspID: "OrdererOrg"
     cryptoPath: ordererOrganizations/{{ $ordererDomain }}/users/{username}@{{ $ordererDomain }}/msp
@@ -117,6 +135,16 @@ peers:
       ssl-target-name-override: {{ $peer }}
     tlsCACerts:
       path: "{{ $crypto }}/peerOrganizations/{{ $orgDomain }}/tlsca/tlsca.{{ $orgDomain }}-cert.pem"
+{{- range $o := $n.otherOrgs }}
+{{- $od := printf "%s.%s" $o.org ($o.domain | default $n.domain) }}
+{{- $op := printf "%s.%s" ($o.peer | default $n.peer) $od }}
+  {{ $op }}:
+    url: {{ $op }}:{{ $n.peerPort }}
+    grpcOptions:
+      ssl-target-name-override: {{ $op }}
+    tlsCACerts:
+      path: "{{ $crypto }}/peerOrganizations/{{ $od }}/tlsca/tlsca.{{ $od }}-cert.pem"
+{{- end }}
 certificateAuthorities:
  {{ $ca }}:
    url: https://{{ $ca }}:{{ $n.caPort }}

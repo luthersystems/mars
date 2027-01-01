@@ -33,6 +33,11 @@ debugged on a laptop. The plays and their local settings are in `local/k3d`;
 fabric-network-builder's `make k3d-up` makes the cluster and runs them. See
 [docs/local-k3d.md](docs/local-k3d.md).
 
+## Voting on the phylum version
+
+The phylum roles also serve a network where the organizations vote on the
+version. See [docs/voting.md](docs/voting.md).
+
 ## Terraform
 
 `plan`, `apply` and `destroy` accept repeated `--target` flags to target multiple resources:

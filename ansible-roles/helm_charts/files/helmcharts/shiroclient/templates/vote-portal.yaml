@@ -1,0 +1,39 @@
+{{- /*
+The voting portal (votePortal in values.yaml): its portal.yaml and its own
+Service. The gateway's Service does not get the port, so that a route to the
+gateway is never a route to the votes.
+*/}}
+{{- if include "shiroclient.votePortal" . }}
+{{- if not .Values.votePortal.config }}
+{{- fail "votePortal.config is required: it says who may vote" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "shiroclient.fullname" . }}-vote-portal
+  labels:
+    {{- include "shiroclient.labels" . | nindent 4 }}
+data:
+  portal.yaml: |
+    {{- toYaml .Values.votePortal.config | nindent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "shiroclient.fullname" . }}-vote
+  labels:
+    {{- include "shiroclient.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  # A sign-in with an access key lives in the memory of the pod that took it,
+  # so keep a browser on one pod when the gateway has several.
+  sessionAffinity: ClientIP
+  ports:
+    - port: 80
+      targetPort: vote
+      protocol: TCP
+      name: http
+  selector:
+    app.kubernetes.io/name: {{ include "shiroclient.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}

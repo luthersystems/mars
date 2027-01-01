@@ -28,6 +28,9 @@ spec:
         # restart the pods at deploy time, not at some later restart (#346).
         checksum/license: {{ include (print $.Template.BasePath "/license.yaml") . | sha256sum }}
         checksum/crypto-config: {{ include (print $.Template.BasePath "/crypto-config.yaml") . | sha256sum }}
+        {{- if include "shiroclient.votePortal" . }}
+        checksum/vote-portal: {{ include (print $.Template.BasePath "/vote-portal.yaml") . | sha256sum }}
+        {{- end }}
         rollout-nonce: {{ .Values.global.forceRedeployNonce | default "" | quote }}
     spec:
       # runAsUser and fsGroup (65534 chowns the mounts) are the chart's;
@@ -58,6 +61,11 @@ spec:
         - name: license
           secret:
             secretName: license-shiroclient
+        {{- if include "shiroclient.votePortal" . }}
+        - name: vote-portal
+          configMap:
+            name: {{ include "shiroclient.fullname" . }}-vote-portal
+        {{- end }}
         {{- if .Values.licenseState.enabled }}
         - name: license-state
           emptyDir:
@@ -110,6 +118,10 @@ spec:
             - --verbose
             {{- end }}
             - gateway
+            {{- if .Values.votePortal.enabled }}
+            - --vote-portal=:{{ .Values.votePortal.port }}
+            - --vote-portal-config=/opt/vote-portal/portal.yaml
+            {{- end }}
           {{- else if eq .Values.runMode "cli" }}
           command:
             - sh
@@ -130,6 +142,10 @@ spec:
             {{- else }}
             - name: SHIROCLIENT_CLIENT_LICENSE_FILE
               value: /opt/license/license.yaml
+            {{- end }}
+            {{- with include "shiroclient.clientMode" . }}
+            - name: SHIROCLIENT_FABRIC_CLIENT_MODE
+              value: {{ . | quote }}
             {{- end }}
             {{- if .Values.licenseState.enabled }}
             - name: SHIROCLIENT_LICENSE_STATE_DIR
@@ -161,6 +177,11 @@ spec:
             - name: license
               mountPath: /opt/license
               readOnly: true
+            {{- if include "shiroclient.votePortal" . }}
+            - name: vote-portal
+              mountPath: /opt/vote-portal
+              readOnly: true
+            {{- end }}
             {{- if .Values.licenseState.enabled }}
             - name: license-state
               mountPath: {{ .Values.licenseState.mountPath }}
@@ -195,6 +216,11 @@ spec:
             - name: metrics
               containerPort: {{ .Values.ports.metrics }}
               protocol: TCP
+            {{- if .Values.votePortal.enabled }}
+            - name: vote
+              containerPort: {{ .Values.votePortal.port }}
+              protocol: TCP
+            {{- end }}
           {{- with .Values.startupProbe }}
           startupProbe:
             {{- if not (or .httpGet .exec .tcpSocket .grpc) }}

@@ -2,7 +2,9 @@
 
 set -euxo pipefail
 
-ORG=org1
+# The organization whose CLI pod creates the channel, or fetches it when it
+# exists. An operator that runs only a later organization has no org1 here.
+ORG="${CHANNEL_ORG:-org1}"
 NAMESPACE="fabric-$ORG"
 
 source "${BASH_SOURCE%/*}/channel-utils.sh"

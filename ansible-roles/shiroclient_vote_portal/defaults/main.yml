@@ -1,0 +1,25 @@
+---
+# defaults file for shiroclient_vote_portal
+#
+# The page where one organization votes on the phylum version
+# (docs/voting.md). It is a gateway of its own that no application uses, and
+# not a port on the application's gateway: it holds the organization's vote,
+# so it can have other network rules, restart on its own, and run for an
+# organization that has no application here.
+
+shiroclient_vote_portal_org: org1
+shiroclient_vote_portal_msp: Org1MSP
+shiroclient_vote_portal_domain: "{{ k8s_fabric_network_domain_root }}"
+# One namespace for each organization: the chart's Secrets have fixed names.
+shiroclient_vote_portal_namespace: "vote-portal-{{ shiroclient_vote_portal_org }}"
+shiroclient_vote_portal_helm_release: vote-portal
+shiroclient_vote_portal_helm_chart_path: "{{kubectl_asset_root_path}}/helmcharts/shiroclient"
+shiroclient_vote_portal_substrate_version: "{{ substrate_chaincode_version | default('') }}"
+# portal.yaml as a dict: who may view, vote and force (luthersystems/substrate
+# docs/vote-portal.md). Required.
+shiroclient_vote_portal_config: {}
+# The other organizations whose peers endorse: [{org: org2, mspID: Org2MSP}].
+shiroclient_vote_portal_other_orgs: []
+shiroclient_vote_portal_license: ""
+shiroclient_vote_portal_demo_mode: false
+shiroclient_vote_portal_crypto_config: ""

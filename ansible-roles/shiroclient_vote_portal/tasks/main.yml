@@ -1,0 +1,50 @@
+---
+# tasks file for shiroclient_vote_portal
+
+- name: K8s namespace exists
+  k8s:
+    name: "{{shiroclient_vote_portal_namespace}}"
+    api_version: v1
+    kind: Namespace
+    state: present
+  environment: "{{ kubectl_env }}"
+
+- name: Helm Chart is installed
+  kubernetes.core.helm:
+    chart_ref: "{{shiroclient_vote_portal_helm_chart_path}}"
+    name: "{{shiroclient_vote_portal_helm_release}}"
+    namespace: "{{shiroclient_vote_portal_namespace}}"
+    wait: true
+    values:
+      global:
+        projectEnv: "{{luther_env}}"
+      image:
+        tag: "{{shiroclient_vote_portal_substrate_version}}"
+      runMode: gateway
+      # The portal outlives each version, so it does not name one.
+      phylum:
+        version: latest
+      substrate:
+        version: "{{shiroclient_vote_portal_substrate_version}}"
+        license: "{{shiroclient_vote_portal_license}}"
+        demoMode: "{{shiroclient_vote_portal_demo_mode | bool}}"
+      votePortal:
+        enabled: true
+        config: "{{shiroclient_vote_portal_config}}"
+      sdk:
+        # The network fields too: the chart's gateway reads the peer's name
+        # from them, and dlt only names the organization.
+        network:
+          org: "{{shiroclient_vote_portal_org}}"
+          mspID: "{{shiroclient_vote_portal_msp}}"
+          domain: "{{shiroclient_vote_portal_domain}}"
+          otherOrgs: "{{shiroclient_vote_portal_other_orgs}}"
+      dlt:
+        organization: "{{shiroclient_vote_portal_org}}"
+        domain: "{{shiroclient_vote_portal_domain}}"
+        cryptoConfigSecret: "{{shiroclient_vote_portal_crypto_config}}"
+        # Only this organization's keys: a pod that votes must not be able to
+        # vote for another one.
+        keepKeysOnlyForOrg: "{{shiroclient_vote_portal_org}}.{{shiroclient_vote_portal_domain}}"
+      local: "{{mars_local | default(false)}}"
+  environment: "{{ kubectl_env }}"

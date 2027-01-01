@@ -761,6 +761,39 @@ want_sc_render "shiroclient license state mountPath moves the env" yes "value: \
 want_sc_render "shiroclient license state sizeLimit renders" yes "sizeLimit: 1Mi" \
   ${LS} --set licenseState.sizeLimit=1Mi
 
+# shiroclient voting portal (docs/voting.md). Off by default, and then no
+# port, argument or Service of it: it casts the vote of an organization, so
+# no network may get one that did not ask. On, it has a Service of its own,
+# and the one that applications use does not get its port.
+VP="--set runMode=gateway --set votePortal.enabled=true --set votePortal.config.view_groups[0]=staff"
+want_sc_render "shiroclient default has no voting portal" no "- --vote-portal=:8083" --set runMode=gateway
+want_sc_render "shiroclient default sets no client mode" no "- name: SHIROCLIENT_FABRIC_CLIENT_MODE" --set runMode=gateway
+want_sc_render "shiroclient clientMode renders" yes "- name: SHIROCLIENT_FABRIC_CLIENT_MODE" \
+  --set runMode=gateway --set sdk.clientMode=gateway
+want_sc_render "shiroclient voting portal renders" yes "- --vote-portal=:8083" ${VP}
+want_sc_render "shiroclient voting portal turns the gateway client on" yes "- name: SHIROCLIENT_FABRIC_CLIENT_MODE" ${VP}
+want_sc_render "shiroclient CLI pod has no voting portal" no "- --vote-portal=:8083" ${VP} --set runMode=cli
+if helm template sc "${CHARTS}/shiroclient" --set runMode=gateway --set votePortal.enabled=true >/dev/null 2>&1; then
+  echo "FAIL: shiroclient renders a voting portal with no config, which nobody could use"
+  fail=1
+else
+  echo "OK:   shiroclient voting portal needs a config"
+fi
+if helm template sc "${CHARTS}/shiroclient" ${VP} --show-only templates/service.yaml | grep -e "8083" -e "targetPort: vote" >/dev/null; then
+  echo "FAIL: the shiroclient Service that applications use has the voting portal port"
+  fail=1
+else
+  echo "OK:   the voting portal port is not on the Service that applications use"
+fi
+if helm template sc "${CHARTS}/shiroclient" --set runMode=gateway \
+  --set "sdk.network.otherOrgs[0].org=org2" --set "sdk.network.otherOrgs[0].mspID=Org2MSP" |
+  sed -n "s/^ *fabric-client.yaml: *//p" | tr -d "\"" | base64 -d | grep "peer0.org2.luther.systems" >/dev/null; then
+  echo "OK:   shiroclient otherOrgs lists the peers of the other organizations"
+else
+  echo "FAIL: shiroclient otherOrgs is not in the connection profile"
+  fail=1
+fi
+
 # Chart security contexts (mars#322): the pod has seccomp RuntimeDefault,
 # and every container, the init containers too, has
 # allowPrivilegeEscalation: false, a read-only root filesystem (Trivy

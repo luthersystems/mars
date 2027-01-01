@@ -22,6 +22,7 @@
       CHANNEL: "{{ k8s_fabric_channel_name | default('luther') }}"
       FABRIC_ORDERER_DOMAIN: "{{k8s_fabric_channel_orderer_domain_root}}"
       FABRIC_ORDERER_CLIENT_AUTH: "{{ k8s_fabric_orderer_client_auth | bool | lower }}"
+      CHANNEL_ORG: "{{ k8s_fabric_channel_orgs[0].name }}"
       CHANNEL_PARTICIPATION: "{{ k8s_fabric_channel_participation | bool | lower }}"
       ORDERERC: "{{ k8s_fabric_channel_orderer_count }}"
       ORDERER_NAMESPACE: "{{ k8s_fabric_channel_orderer_namespace }}"
