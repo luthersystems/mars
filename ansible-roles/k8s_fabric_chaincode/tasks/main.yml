@@ -345,15 +345,48 @@
       FABRIC_ORDERER_CLIENT_AUTH: "{{ k8s_fabric_orderer_client_auth | bool | lower }}"
       COLLECTIONS_FILE: "{{ k8s_fabric_chaincode_collections_file }}"
   environment: "{{ kubectl_env | combine(extra_env_vars) }}"
+  # An approval by another operator can be missing on any run, also when this
+  # one's was there before.
+  # Check mode runs no script, so it has no approvals to wait for.
   when:
-    - not committed
-    - approve_result.changed
+    - not committed | bool
+    - not ansible_check_mode
+    - approve_result.changed or k8s_fabric_chaincode_external_orgs | length > 0
   loop: "{{ k8s_fabric_chaincode_orgs }}"
   register: readiness_result
-  until: readiness_result is succeeded
+  until: readiness_result.rc == 0
+  # With other operators, the next two tasks say what the failure means.
+  ignore_errors: "{{ k8s_fabric_chaincode_external_orgs | length > 0 }}"
   retries: 5
   delay: 3
   changed_when: false
+
+# A fault of this operator's own network must not read as waiting for others.
+- name: The chaincode approvals can be read
+  when: not committed | bool and not ansible_check_mode and k8s_fabric_chaincode_external_orgs | length > 0
+  assert:
+    that: faults | length == 0
+    quiet: true
+    fail_msg: "{{ faults | map(attribute='stderr') | join('\n') }}"
+  vars:
+    faults: "{{ readiness_result.results | selectattr('rc', 'defined') | rejectattr('rc', 'in', [0, 3]) | list }}"
+
+# The commit asks a peer of each organization, and a peer refuses a definition
+# that its own organization has not approved. Without this check the first
+# operator to run the play gets that refusal, which reads like a fault.
+- name: Every operator has approved the chaincode
+  when: not committed | bool and not ansible_check_mode and k8s_fabric_chaincode_external_orgs | length > 0
+  assert:
+    that: waiting_for | length == 0
+    quiet: true
+    fail_msg: >-
+      WAITING FOR OTHER OPERATORS, not an error: {{ waiting_for | join(', ') }}
+      must approve {{ k8s_fabric_chaincode_name }} {{ k8s_fabric_chaincode_version }}.
+      This operator's part is done, and the version before stays in use. Each
+      of the others runs the same play with the same version, endorsement policy
+      and collections. The last one commits it. Then run this play again.
+  vars:
+    waiting_for: "{{ readiness_result.results | selectattr('rc', 'defined') | selectattr('rc', 'equalto', 3) | map(attribute='stdout') | unique | list }}"
 
 - name: Commit chaincode
   command:
@@ -378,6 +411,9 @@
   environment: "{{ kubectl_env | combine(extra_env_vars) }}"
   when: not committed | bool
   register: commit_result
+  # Two operators that run this at the same time both commit, and the second is
+  # refused. The next task fails when the version is not there.
+  ignore_errors: "{{ k8s_fabric_chaincode_external_orgs | length > 0 }}"
 
 - name: Wait for chaincode commit
   command:

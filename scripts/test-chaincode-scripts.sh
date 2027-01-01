@@ -21,6 +21,11 @@
 #   installed_package_label: an external or CCaaS package that this script
 #   made must name the server CC_LABEL names, or a peer installed later
 #   would get another package for the same definition.
+# - commit-readiness.sh: it must name the organizations that have not
+#   approved, because other operators can run them.
+# - create-channel.sh with ORDERERC=0, for an operator whose network has its
+#   orderers elsewhere: it must not join orderers or create a channel, and
+#   upgrade-pauser.sh must still wait for a peer that is behind.
 #
 # A fake kubectl answers "get pod" with one CLI pod, records "cp", and
 # answers "exec" from a list of canned outputs, one per call.
@@ -209,6 +214,65 @@ check "label check: in-peer chaincode is not checked" pass "$(
   export PATH="$TMP/bin3:$PATH" FAKE_INSTALLED="$(installed cc-2.300.0:bbb)" CHECK_LABEL_ONLY=true
   "$SCRIPTS/install-chaincode.sh" org1 0 cc 2.300.0 substrate-orders-2-300-0 2016-01-01T00:00:00Z False False \
     >/dev/null 2>&1 && echo pass || echo fail)"
+
+# A peer that answers on stdout, and a channel that the orderer does not serve.
+mkdir -p "$TMP/bin4"
+cat >"$TMP/bin4/kubectl" <<'SH'
+#!/usr/bin/env bash
+case " $* " in
+  *" get pod"*) echo "fabric-cli0-org2-abc" ;;
+  *checkcommitreadiness*) echo "$FAKE_APPROVALS" ;;
+  *"channel fetch"*) exit 1 ;;
+  *) echo "$*" >>"$FAKE_DIR/other.log" ;;
+esac
+SH
+chmod +x "$TMP/bin4/kubectl"
+readiness() {
+  (export PATH="$TMP/bin4:$PATH" FAKE_APPROVALS="$1"
+    "$SCRIPTS/commit-readiness.sh" org2 cc 2.300.0 "OR('Org2MSP.member')" 1 2>/dev/null) || echo "rc $?"
+}
+check "readiness: every organization approved" "" \
+  "$(readiness '{"approvals":{"Org1MSP":true,"Org2MSP":true}}')"
+check "readiness: the missing organizations are named" "Org1MSP, az-deMSP
+rc 3" "$(readiness '{"approvals":{"Org1MSP":false,"Org2MSP":true,"az-deMSP":false}}')"
+check "readiness: an answer that cannot be read is not a missing approval" "other" \
+  "$(readiness 'not json' | sed 's/^rc 3$/missing/; s/^rc .*/other/')"
+
+no_orderers() { # no_orderers <channel participation>
+  (cd "$TMP"
+    export PATH="$TMP/bin4:$PATH" ORDERERC=0 CHANNEL_ORG=org2 CHANNEL_PARTICIPATION="$1" \
+      CHANNEL_FETCH_TRIES=1 CHANNEL_FETCH_WAIT=0
+    "$SCRIPTS/create-channel.sh" 2>&1 | grep -v '^+' | tail -n 1)
+}
+: >"$TMP/other.log"
+check "no orderers here: waits for the other operator's channel" \
+  "orderer0.luther.systems:7050 does not serve luther" "$(no_orderers true)"
+check "no orderers here: does not create a channel" \
+  "orderer0.luther.systems:7050 does not serve luther. Its operator must create the channel first." \
+  "$(no_orderers false)"
+check "no orderers here: no osnadmin and no channel create" 0 \
+  "$(grep -c -e osnadmin -e 'channel create' "$TMP/other.log" || true)"
+
+# upgrade-pauser.sh with no orderers of its own: a peer behind the network's
+# first orderer must not pass.
+mkdir -p "$TMP/bin5"
+cat >"$TMP/bin5/kubectl" <<'SH'
+#!/usr/bin/env bash
+case " $* " in
+  *" get pod"*) echo "fabric-peer0-org2-abc 1/1 Running" ;;
+  *"channel fetch"*"orderer0."*) echo "Received block: 9" ;;
+  *getinfo*)
+    n="$(cat "$FAKE_DIR/asked" 2>/dev/null || echo 0)"; n=$((n + 1)); echo "$n" >"$FAKE_DIR/asked"
+    if [ "$n" = 1 ]; then echo 'Blockchain info: {"height":2}'; else echo 'Blockchain info: {"height":10}'; fi ;;
+esac
+SH
+chmod +x "$TMP/bin5/kubectl"
+rm -f "$TMP/asked"
+(export PATH="$TMP/bin5:$PATH" PAUSING_AT=peer WHICH=0 CHANNEL=luther ORDERERC=0 PEER_ORG=org2 \
+  FABRIC_DOMAIN=luther.systems NAMESPACE=fabric-org2
+  sleep() { :; }; export -f sleep
+  "$SCRIPTS/upgrade-pauser.sh" >/dev/null 2>&1) || true
+check "no orderers here: a peer that is behind is waited for" 2 "$(cat "$TMP/asked")"
 
 [ "$FAILS" = 0 ] || { echo "$FAILS failed"; exit 1; }
 echo "all passed"

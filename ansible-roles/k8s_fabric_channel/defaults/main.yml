@@ -21,7 +21,8 @@ k8s_fabric_channel_orderer_domain_root: "{{ k8s_fabric_network_orderer_domain_ro
 # its genesis block with osnadmin (join-orderers.sh, mars#343), in place of
 # `peer channel create`. Same default as k8s_fabric_orderer.
 k8s_fabric_channel_participation: "{{ k8s_fabric_orderer_channel_participation | default(k8s_fabric_version | default('2.5') | string | regex_replace('^v', '') is version('3.0.0', '>=')) }}"
-# The orderer count and namespace, for the osnadmin joins.
+# The orderer count and namespace, for the osnadmin joins. 0 when another
+# operator of the network runs the orderers: then this role only joins peers.
 k8s_fabric_channel_orderer_count: "{{ k8s_fabric_orderer_cluster_size | default('') }}"
 k8s_fabric_channel_orderer_namespace: "{{ k8s_fabric_orderer_namespace | default('fabric-orderer') }}"
 # The channel's name, which every fabric role passes its scripts as CHANNEL.

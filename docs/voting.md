@@ -91,6 +91,33 @@ every organization can vote for every organization, and then the vote is a
 record and not a check. With a separate operator for each organization, each
 one runs the vote playbook for its own, from its own repository.
 
+## A separate operator for each organization
+
+Each operator has its own repository, its own cluster and only its own
+organization's keys. The roles need these settings:
+
+| Setting | Use |
+| --- | --- |
+| `k8s_fabric_orderer_cluster_size: 0` | For an operator that runs no orderers. Its peers join the channel that the orderers' operator made, so that operator deploys first. |
+| `k8s_fabric_chaincode_external_orgs` | The other operators' organizations, each with its `domain`. The commit asks a peer of each. |
+
+The peers must reach each other, and the orderers, on port 7051 and 7050 at the
+names in their certificates.
+
+A new substrate version needs every operator. Each one runs its deploy. All but
+the last stop with `WAITING FOR OTHER OPERATORS, not an error` and the names of
+the organizations that have not approved. The last one commits the version.
+Then the others run the same deploy again. The version before stays in use
+until the commit.
+
+The admin organization is the one whose deploy installed the first phylum
+version, so on a new network let the operator that you want for it finish
+first. `shiroclient vote status --json` shows it as `admin_msp`.
+
+A phylum release does not need every operator. With a policy of two of three,
+it goes on while one organization's peers are down. This needs a shiroclient
+from the same release as voting, or later.
+
 ## Turn voting on for a network that runs today
 
 The plays of a deployed network are in its infrastructure repository. In
@@ -126,6 +153,10 @@ versions directly again.
 - **The application of the old version** can call the new phylum for the time
   between the two steps of a deploy. Keep each phylum version usable by the
   application before it, as an install without voting needs too.
+- **A version that cannot load is found late.** The peers load it when it goes
+  live, and refuse it then. The version before stays live, but the votes are
+  spent. Run the phylum's tests with the substrate version of the network
+  before you propose it.
 - **Each package needs a `CHANGE.md`**, the note that the voters read.
 
 ## Tests
