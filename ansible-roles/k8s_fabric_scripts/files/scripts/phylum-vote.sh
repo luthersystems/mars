@@ -11,13 +11,15 @@
 #   propose VERSION                 propose the package that the pod holds, or
 #                                   to go back to it when it ran before
 #   approve VERSION FINGERPRINT     vote for a version
-#   withdraw                        take back this organization's vote, which
-#                                   it must do before it can leave a version
-#                                   that has enough votes
+#   withdraw                        take back this organization's vote. It
+#                                   cancels an approved version that needs the
+#                                   vote, until the version is live
 #   withdraw-proposal VERSION       withdraw this organization's proposal
 #   propose-charter FILE|end        propose to start voting, to change the
 #                                   charter, or to end voting
 #   accept-charter ID               vote for a charter proposal
+#   withdraw-charter                take back this organization's charter vote
+#   adopt-charter ID                put a charter into effect whose wait is over
 #
 # Each action but status can run again: it does nothing when its work is done.
 # So a playbook that failed half way, or that runs for several organizations,
@@ -126,12 +128,13 @@ propose-charter)
     else
         # The same charter again would be a change to nothing, or would
         # replace the open proposal and lose the votes for it. The ledger
-        # sorts the voters and fills in what a file can leave out, so compare
-        # both in that form.
+        # sorts the voters and writes a wait of 120m as 2h, so compare both in
+        # that form.
         want="$(jq -c . "$1")" || fail "$1 is not JSON"
         if [ "$(q --argjson w "$want" '
             def norm: if type != "object" then . else
-                .notice_hours //= 0
+                .wait |= ((tostring | capture("^(?<n>[0-9]+)(?<u>[hm])$")
+                    | (.n | tonumber) * (if .u == "h" then 60 else 1 end)) // .)
                 | .voters |= (map(if .name == "" then del(.name) else . end) | sort_by(.msp))
                 | if .forced.msp == "" then del(.forced.msp) else . end end;
             [.charter, (.charters // [])[].charter] | any(norm == ($w | norm))')" = true ]; then
@@ -153,6 +156,20 @@ accept-charter)
         unchanged "$(q .you) accepted $1 already"
     fi
     shiroclient vote cast-charter "$1" "${reason[@]}"
+    ;;
+withdraw-charter)
+    if ! q '. as $s | any((.charter_ballots // [])[]; .msp == $s.you and .round == $s.charter_number)' | grep -qx true; then
+        unchanged "$(q .you) has no open charter vote"
+    fi
+    shiroclient vote withdraw --charter
+    ;;
+adopt-charter)
+    # The ID is the hash of the charter, so the charter in force says whether
+    # an earlier run did this.
+    if [ "$(q '.charter_hash // ""')" = "$1" ]; then
+        unchanged "$1 is in force already"
+    fi
+    shiroclient vote adopt-charter "$1"
     ;;
 *)
     fail "unknown action $ACTION"

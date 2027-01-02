@@ -36,7 +36,7 @@
     fail_msg: >-
       WAITING FOR VOTES, not an error:
       {{ init_result.stderr_lines | default([]) | select('search', "^Phylum version waits") | join(' ') }}.
-      The organizations vote on version
-      {{ shiro_phylum_init_version or shiro_phylum_version }} now. Run this
-      deploy again after the vote, with no change.
+      Run this deploy again, with no change, when version
+      {{ shiro_phylum_init_version or shiro_phylum_version }} has its votes
+      and the charter's wait is over.
   when: not shiro_phylum_init_wait_ok | bool

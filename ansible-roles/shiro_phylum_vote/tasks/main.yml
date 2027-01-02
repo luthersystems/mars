@@ -11,7 +11,7 @@
       shiro_phylum_vote_action is {{ shiro_phylum_vote_action }}. propose and
       withdraw-proposal need shiro_phylum_vote_version; approve needs shiro_phylum_vote_version and
       shiro_phylum_vote_fingerprint; propose-charter needs
-      shiro_phylum_vote_charter; accept-charter needs
+      shiro_phylum_vote_charter; accept-charter and adopt-charter need
       shiro_phylum_vote_charter_id.
   vars:
     needs:
@@ -22,6 +22,8 @@
       withdraw-proposal: ["{{ shiro_phylum_vote_version }}"]
       propose-charter: ["{{ shiro_phylum_vote_charter | string }}"]
       accept-charter: ["{{ shiro_phylum_vote_charter_id }}"]
+      withdraw-charter: []
+      adopt-charter: ["{{ shiro_phylum_vote_charter_id }}"]
 
 - name: The charter is a file
   # On the deploy host only, so in check mode too.
@@ -47,6 +49,8 @@
       withdraw-proposal: ["{{ shiro_phylum_vote_version }}"]
       propose-charter: ["{{ 'end' if shiro_phylum_vote_charter == 'end' else k8s_fabric_scripts_workdir ~ '/charter.json' }}"]
       accept-charter: ["{{ shiro_phylum_vote_charter_id }}"]
+      withdraw-charter: []
+      adopt-charter: ["{{ shiro_phylum_vote_charter_id }}"]
     extra_env_vars:
       NAMESPACE: "{{ shiro_phylum_vote_namespace }}"
       SHIRO_TX_COMMIT_TIMEOUT: "{{ k8s_fabric_peer_chaincode_invoke_timeout }}"

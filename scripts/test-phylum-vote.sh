@@ -165,11 +165,23 @@ echo '{"code":"majority"}' >"$TMP/charter.json"
 reset '{"on":false,"you":"Org1MSP"}'
 check "vote: propose-charter starts a vote on voting" "0: vote propose-charter /tmp/charter.json --reason" \
   "$(vote propose-charter "$TMP/charter.json")"
-reset '{"on":false,"you":"Org1MSP","charters":[{"id":"c1","charter":{"code":"majority","forced":{"may":"off"},"voters":[{"msp":"Org1MSP","votes":1},{"msp":"Org2MSP","votes":1}],"notice_hours":0}}]}'
-# The ledger sorts the voters and fills in the notice.
-echo '{"voters":[{"msp":"Org2MSP","name":"","votes":1},{"msp":"Org1MSP","votes":1}],"forced":{"may":"off"},"code":"majority"}' \
+reset '{"on":false,"you":"Org1MSP","charters":[{"id":"c1","charter":{"code":"majority","forced":{"may":"off"},"voters":[{"msp":"Org1MSP","votes":1},{"msp":"Org2MSP","votes":1}],"wait":"2h"}}]}'
+# The ledger sorts the voters and writes the wait in its short form.
+echo '{"voters":[{"msp":"Org2MSP","name":"","votes":1},{"msp":"Org1MSP","votes":1}],"forced":{"may":"off"},"code":"majority","wait":"120m"}' \
   >"$TMP/charter.json"
 check "vote: the same charter again does nothing" "0: " "$(vote propose-charter "$TMP/charter.json")"
+sed -i 's/120m/121m/' "$TMP/charter.json"
+check "vote: a charter with another wait is a new proposal" "0: vote propose-charter /tmp/charter.json --reason" \
+  "$(vote propose-charter "$TMP/charter.json")"
+adopted='{"on":true,"you":"Org1MSP","charter_number":1,"charter_hash":"c0","charter_ballots":[{"msp":"Org1MSP","id":"c1","round":1,"proposal":"t1"}]}'
+reset "$adopted"
+check "vote: adopt-charter puts it into effect" "0: vote adopt-charter c1" "$(vote adopt-charter c1)"
+reset "$adopted"
+check "vote: adopt-charter again does nothing" "0: " "$(vote adopt-charter c0)"
+reset "$adopted"
+check "vote: withdraw-charter takes the charter vote back" "0: vote withdraw --charter" "$(vote withdraw-charter)"
+reset '{"on":true,"you":"Org1MSP","charter_number":2,"charter_ballots":[{"msp":"Org1MSP","id":"c1","round":1,"proposal":"t1"}]}'
+check "vote: withdraw-charter with no open vote does nothing" "0: " "$(vote withdraw-charter)"
 reset '{"on":true,"you":"Org1MSP","charters":[{"id":"end-voting","charter":null}]}'
 check "vote: to end voting again does nothing" "0: " "$(vote propose-charter end)"
 reset '{"on":false,"you":"Org1MSP"}'

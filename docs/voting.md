@@ -15,12 +15,18 @@ network changes its inventory and not its plays.
 | | Voting off | Voting on |
 | --- | --- | --- |
 | First run of a deploy with a new version | Installs it, then rolls the application | Proposes it, then stops with `WAITING FOR VOTES, not an error` |
-| | | The organizations vote |
+| | | The organizations vote, and the charter's wait goes by |
 | Second run of the same deploy | Changes nothing | Makes it live, runs its migrations, then rolls the application |
 
 The play stops and does not warn, because the tasks after `shiro_phylum_init`
 roll the application. An application that needs the new version would fail
 against the old one. The run is red in CI while the vote is open.
+
+The charter has a wait, such as `48h`, between the approval and the moment the
+version can go live. In it every organization sees what is about to happen, and
+an organization that voted for it can cancel it with the action `withdraw`. A
+deploy in the wait stops with the same message and the time from which it can
+go on. An emergency has no wait, and needs the charter's emergency bar.
 
 `shiro_phylum_init` never votes. A vote says that a person at the organization
 read the code.
@@ -44,7 +50,7 @@ Settings of `shiro_phylum_init` for a network that votes:
 | --- | --- |
 | `shiro_phylum_init_migrations` | How many steps of context migrations to run after the version is live. Too few stops the play, and the next run goes on from there. It needs a shiroclient that has `vote migrate`, also with voting off. |
 | `shiro_phylum_init_fits`, `_source` | Texts of the proposal: how the change fits the charter, and a link to the code. |
-| `shiro_phylum_init_emergency` | Propose as an emergency: no notice, and the charter's emergency bar. |
+| `shiro_phylum_init_emergency` | Propose as an emergency: no wait, with the charter's emergency bar. |
 | `shiro_phylum_init_wait_ok` | Go on while the vote is open. The play then reads `shiro_phylum_init_waiting`. |
 
 `shiro_phylum_vote_action` is one of:
@@ -54,10 +60,12 @@ Settings of `shiro_phylum_init` for a network that votes:
 | `status` | | Show what is live and what is proposed. |
 | `propose` | version | Propose the package that the pod holds, or to go back to it when it ran before. |
 | `approve` | version, fingerprint | Vote for the version. |
-| `withdraw` | | Take this organization's vote back. |
+| `withdraw` | | Take this organization's vote back. In the wait this cancels a version that needs the vote. |
 | `withdraw-proposal` | version | Withdraw this organization's proposal. |
 | `propose-charter` | charter, or `end` | Start voting, change the charter, or end voting. |
 | `accept-charter` | charter ID | Vote for the charter proposal. |
+| `withdraw-charter` | | Take this organization's charter vote back. |
+| `adopt-charter` | charter ID | Put an approved charter into effect after the wait. The first charter needs no such step, and neither does a network whose wait is `0h`. |
 
 Each action but `status` can run again: it reports "ok" and not "changed" when
 its work is done.
@@ -135,8 +143,9 @@ it, `docs/voting.md` has these steps with the playbooks and settings there.
 6. Propose a charter with `propose-charter`. Each organization that it names
    accepts it, and the admin organization too. The last one turns voting on.
 
-To stop, `propose-charter` with `end`. After that vote a deploy installs
-versions directly again.
+To stop, `propose-charter` with `end`, then `accept-charter`, and after the wait
+`adopt-charter`, both with the ID `end-voting`. Then a deploy installs versions
+directly again.
 
 ## What to know before you start
 

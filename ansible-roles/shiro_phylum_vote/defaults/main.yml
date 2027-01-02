@@ -6,7 +6,8 @@
 # certificate that its pod holds.
 
 # status, propose, approve, withdraw (this organization's vote),
-# withdraw-proposal, propose-charter or accept-charter
+# withdraw-proposal, propose-charter, accept-charter, withdraw-charter (this
+# organization's charter vote) or adopt-charter
 # (k8s_fabric_scripts files/scripts/phylum-vote.sh).
 shiro_phylum_vote_action: status
 shiro_phylum_vote_namespace: "{{ shiroclient_cli_k8s_namespace | default('shiroclient-cli') }}"
@@ -30,5 +31,5 @@ shiro_phylum_vote_reason: ""
 
 # propose-charter: the charter as a dict, or "end" to propose to end voting.
 shiro_phylum_vote_charter: ""
-# accept-charter: the ID that propose-charter and status print.
+# accept-charter and adopt-charter: the ID that propose-charter and status print.
 shiro_phylum_vote_charter_id: ""
