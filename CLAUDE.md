@@ -100,6 +100,8 @@ MARS_SHELL=true mars <env>
 - `k8s_fabric_peer`, `k8s_fabric_orderer` - Peer and orderer nodes
 - `k8s_fabric_channel`, `k8s_fabric_chaincode` - Channel and chaincode management
 - `k8s_fabric_cli`, `k8s_fabric_scripts` - CLI tools and utilities
+- `shiroclient_cli`, `shiro_phylum_init` - one organization's shiroclient CLI pod, and the phylum install. On a network with voting the same install proposes the version, stops the play while the vote is open, and makes it live on the next run
+- `shiro_phylum_vote`, `shiroclient_vote_portal` - one organization's vote on the phylum version, and its voting portal (docs/voting.md; test `scripts/test-phylum-vote.sh`)
 - `k8s_fabric_version_guard` - Refuses an orderer or peer run that changes the running Fabric version unless `is_fabric_upgrade` is true (mars#348; test `scripts/test-fabric-version-guard.sh`)
 
 **Monitoring:**

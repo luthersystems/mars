@@ -61,3 +61,19 @@ sdk.secretName. Both empty: the init container fetches the config from S3.
 {{- define "shiroclient.configName" -}}
 {{- .Values.sdk.configMapName | default .Values.sdk.secretName -}}
 {{- end }}
+
+{{/*
+Not empty when this release serves the voting portal. Only a gateway does: the
+cli pod runs no server.
+*/}}
+{{- define "shiroclient.votePortal" -}}
+{{- if and .Values.votePortal.enabled (eq .Values.runMode "gateway") -}}true{{- end -}}
+{{- end }}
+
+{{/*
+fabric.client-mode, empty for the image's default. The portal's audit reads
+transactions through the peer's Gateway service, so the portal needs "gateway".
+*/}}
+{{- define "shiroclient.clientMode" -}}
+{{- .Values.sdk.clientMode | default (ternary "gateway" "" (eq (include "shiroclient.votePortal" .) "true")) -}}
+{{- end }}

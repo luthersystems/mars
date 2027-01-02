@@ -35,8 +35,14 @@
       sdk:
         bootstrapBase64: "{{shiroclient_cli_bootstrap_yaml | to_json | b64encode }}"
         phylumZipBase64: "{{shiroclient_cli_phylum_zip_base64}}"
+        clientMode: "{{shiroclient_cli_client_mode}}"
+        network:
+          org: "{{shiroclient_cli_org}}"
+          mspID: "{{shiroclient_cli_msp}}"
+          otherOrgs: "{{shiroclient_cli_other_orgs}}"
       awsCLIVersion: "{{shiroclient_cli_aws_cli_version}}"
       dlt:
+        organization: "{{shiroclient_cli_org}}"
         cryptoConfigSecret: "{{shiroclient_cli_crypto_config}}"
         keepKeysOnlyForOrg: "{{shiroclient_cli_keep_keys_only_for_org}}"
       local: "{{mars_local | default(false)}}"

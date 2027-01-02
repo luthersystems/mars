@@ -9,7 +9,7 @@ set -o pipefail
 # PAUSING_AT
 # WHICH
 # CHANNEL
-# ORDERERC
+# ORDERERC (0 when another operator of the network runs the orderers)
 # PEER_ORG
 # FABRIC_DOMAIN
 # FABRIC_ORDERER_DOMAIN (optional)
@@ -32,7 +32,10 @@ function get_height_for_peer() {
 function get_peak() {
   # determine where the highest orderer is at
   PEAK=0
-  for i in $(seq 0 "$((ORDERERC - 1))"); do
+  # An operator without orderers reads the height from the first orderer of
+  # the network. With no height to reach, a peer that is far behind would pass,
+  # and the next peer would restart too early.
+  for i in $(seq 0 "$((ORDERERC > 0 ? ORDERERC - 1 : 0))"); do
     if [ "$i" != "$1" ]; then # support for excluding an orderer
       get_height_for_orderer "$i"
       if ((HEIGHT_FOR_ORDERER > PEAK)); then

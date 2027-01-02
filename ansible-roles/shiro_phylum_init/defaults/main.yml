@@ -4,3 +4,23 @@
 shiro_phylum_init_script: "{{k8s_fabric_scripts_dir}}/init-phylum.sh"
 shiro_phylum_init_substrate_version: ""
 shiro_phylum_init_version: ""
+# The shiroclient-cli that signs. An install needs the organization that
+# administers the network. With voting on, any member can release.
+shiro_phylum_init_namespace: "{{ shiroclient_cli_k8s_namespace | default('shiroclient-cli') }}"
+
+# How many context migrations (def-migration-ctx) to run after the version is
+# live. 0 runs none. Too few stops the play, and the next run continues.
+shiro_phylum_init_migrations: 0
+
+# For a network where the organizations vote on the version (docs/voting.md).
+# The first run proposes the version, and the role then stops the play:
+# nothing after it, such as an application that needs the new version, may
+# roll before the vote. Run the same play again after the vote. Set this to
+# true in a play that goes on while the vote is open; it can read
+# shiro_phylum_init_waiting.
+shiro_phylum_init_wait_ok: false
+# The texts of the proposal: how the change fits the charter, and where the
+# code comes from, such as a commit link.
+shiro_phylum_init_fits: ""
+shiro_phylum_init_source: ""
+shiro_phylum_init_emergency: false

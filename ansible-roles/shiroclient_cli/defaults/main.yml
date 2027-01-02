@@ -3,6 +3,18 @@
 
 shiroclient_cli_k8s_namespace: "shiroclient-cli"
 shiroclient_cli_helm_release: "shiroclient-cli"
+# The organization whose Admin certificate this CLI signs with. A network
+# where the organizations vote (docs/voting.md) needs one CLI for each of
+# them: set these two, a namespace of its own
+# (shiroclient_cli_k8s_namespace) and shiroclient_cli_keep_keys_only_for_org.
+shiroclient_cli_org: org1
+shiroclient_cli_msp: Org1MSP
+# "gateway" when the endorsement policy needs peers of several organizations
+# (the chart's sdk.clientMode).
+shiroclient_cli_client_mode: ""
+# The other organizations whose peers endorse, needed with "gateway" (the
+# chart's sdk.network.otherOrgs): [{org: org2, mspID: Org2MSP}].
+shiroclient_cli_other_orgs: []
 shiroclient_cli_helm_chart_path: "{{kubectl_asset_root_path}}/helmcharts/shiroclient"
 shiroclient_cli_aws_cli_version: "{{ luther_buildenv_images_version }}"
 # shiroclient_cli_substrate_version: ""

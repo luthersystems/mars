@@ -1,0 +1,70 @@
+---
+# tasks file for shiro_phylum_vote
+
+- name: The vote has what it needs
+  assert:
+    that:
+      - shiro_phylum_vote_action in needs
+      - needs[shiro_phylum_vote_action] | select('equalto', '') | list | length == 0
+    quiet: true
+    fail_msg: >-
+      shiro_phylum_vote_action is {{ shiro_phylum_vote_action }}. propose and
+      withdraw-proposal need shiro_phylum_vote_version; approve needs shiro_phylum_vote_version and
+      shiro_phylum_vote_fingerprint; propose-charter needs
+      shiro_phylum_vote_charter; accept-charter and adopt-charter need
+      shiro_phylum_vote_charter_id.
+  vars:
+    needs:
+      status: []
+      propose: ["{{ shiro_phylum_vote_version }}"]
+      approve: ["{{ shiro_phylum_vote_version }}", "{{ shiro_phylum_vote_fingerprint }}"]
+      withdraw: []
+      withdraw-proposal: ["{{ shiro_phylum_vote_version }}"]
+      propose-charter: ["{{ shiro_phylum_vote_charter | string }}"]
+      accept-charter: ["{{ shiro_phylum_vote_charter_id }}"]
+      withdraw-charter: []
+      adopt-charter: ["{{ shiro_phylum_vote_charter_id }}"]
+
+- name: The charter is a file
+  # On the deploy host only, so in check mode too.
+  check_mode: false
+  changed_when: false
+  copy:
+    content: "{{ shiro_phylum_vote_charter | to_nice_json }}"
+    dest: "{{ k8s_fabric_scripts_workdir }}/charter.json"
+    mode: "0600"
+  when:
+    - shiro_phylum_vote_action == 'propose-charter'
+    - shiro_phylum_vote_charter != 'end'
+
+- name: "Vote: {{ shiro_phylum_vote_action }}"
+  command:
+    argv: "{{ [shiro_phylum_vote_script, shiro_phylum_vote_substrate_version, shiro_phylum_vote_action] + args_of[shiro_phylum_vote_action] }}"
+  vars:
+    args_of:
+      status: []
+      propose: ["{{ shiro_phylum_vote_version }}"]
+      approve: ["{{ shiro_phylum_vote_version }}", "{{ shiro_phylum_vote_fingerprint }}"]
+      withdraw: []
+      withdraw-proposal: ["{{ shiro_phylum_vote_version }}"]
+      propose-charter: ["{{ 'end' if shiro_phylum_vote_charter == 'end' else k8s_fabric_scripts_workdir ~ '/charter.json' }}"]
+      accept-charter: ["{{ shiro_phylum_vote_charter_id }}"]
+      withdraw-charter: []
+      adopt-charter: ["{{ shiro_phylum_vote_charter_id }}"]
+    extra_env_vars:
+      NAMESPACE: "{{ shiro_phylum_vote_namespace }}"
+      SHIRO_TX_COMMIT_TIMEOUT: "{{ k8s_fabric_peer_chaincode_invoke_timeout }}"
+      SHIRO_TX_TIMEOUT: "{{ k8s_fabric_peer_chaincode_invoke_timeout }}"
+      SHIRO_VOTE_FITS: "{{ shiro_phylum_vote_fits }}"
+      SHIRO_VOTE_SOURCE: "{{ shiro_phylum_vote_source }}"
+      SHIRO_VOTE_EMERGENCY: "{{ shiro_phylum_vote_emergency | bool | lower }}"
+      SHIRO_VOTE_REASON: "{{ shiro_phylum_vote_reason }}"
+  environment: "{{ kubectl_env | combine(extra_env_vars) }}"
+  register: shiro_phylum_vote_result
+  changed_when: >-
+    shiro_phylum_vote_action != 'status'
+    and 'Nothing to do:' not in shiro_phylum_vote_result.stdout
+
+- name: Show the result
+  debug:
+    msg: "{{ shiro_phylum_vote_result.stdout_lines | default([]) }}"

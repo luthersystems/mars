@@ -41,7 +41,31 @@ dlt:
   # key in crypto-config except that org's user keys. Empty keeps all keys.
   keepKeysOnlyForOrg: ""
 
+# The page and the API where this organization votes on the phylum version
+# (docs/voting.md; luthersystems/substrate docs/vote-portal.md). Off by
+# default. It needs a shiroclient that has the --vote-portal flag; an older one
+# does not start with it.
+#
+# It has a Service of its own, <fullname>-vote, and is not on the gateway's
+# port: applications reach that port with no sign-in, and a vote counts as the
+# organization's. The Service is plain HTTP inside the cluster, so publish it
+# only through something that adds TLS, and only inside the organization.
+votePortal:
+  enabled: false
+  port: 8083
+  # portal.yaml: who may view, vote and force. Required when enabled, because
+  # a portal with no rule would let nobody in. It holds hashes of access keys,
+  # not the keys.
+  config: {}
+
 sdk:
+  # How shiroclient sends transactions (--fabric.client-mode). Empty is the
+  # image's default, the Fabric SDK, which asks only the peers that
+  # fabric-client.yaml lists: this organization's. Set "gateway" when the
+  # endorsement policy needs peers of several organizations: this
+  # organization's peer then finds the others. The voting portal reads the
+  # signed votes that way too, so it turns this on by itself.
+  clientMode: ""
   txTimeout: 60s
   txCommitTimeout: 60s
   txRetryMinDelay: 50ms
@@ -72,6 +96,14 @@ sdk:
     ordererDomain: ""
     peer: peer0
     orderer: orderer0
+    # The other organizations whose peers endorse, when the endorsement policy
+    # needs more than one (sdk.clientMode: gateway). Before a transaction that
+    # depends on an earlier one, shiroclient waits until every peer that can
+    # endorse has that block, and it refuses to ask a peer that is not listed
+    # here. Each entry: org and mspID, and optionally domain and peer.
+    #   - org: org2
+    #     mspID: Org2MSP
+    otherOrgs: []
     peerPort: 7051
     peerEventPort: 7053
     ordererPort: 7050

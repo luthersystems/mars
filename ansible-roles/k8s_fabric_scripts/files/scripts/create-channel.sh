@@ -2,7 +2,9 @@
 
 set -euxo pipefail
 
-ORG=org1
+# The organization whose CLI pod creates the channel, or fetches it when it
+# exists. An operator that runs only a later organization has no org1 here.
+ORG="${CHANNEL_ORG:-org1}"
 NAMESPACE="fabric-$ORG"
 
 source "${BASH_SOURCE%/*}/channel-utils.sh"
@@ -15,8 +17,11 @@ CHANNELBLOCK=${CHANNEL}.block
 # genesis block with osnadmin (join-orderers.sh, mars#343); there is no
 # system channel for `peer channel create`. The script does nothing on an
 # orderer that already serves the channel.
+# ORDERERC=0: another operator of the network runs the orderers, and only it
+# can join them to the channel. This operator's peers then join from the
+# block that the orderers serve, and the fetch below waits for it.
 CHANNEL_PARTICIPATION="${CHANNEL_PARTICIPATION:-false}"
-if [[ "$CHANNEL_PARTICIPATION" == "true" ]]; then
+if [[ "$CHANNEL_PARTICIPATION" == "true" && "${ORDERERC:-}" != 0 ]]; then
     "${BASH_SOURCE%/*}/join-orderers.sh"
 fi
 
@@ -47,9 +52,13 @@ elif [[ "$CHANNEL_PARTICIPATION" == "true" ]]; then
         fi
     done
     if [[ "$fetched" != true ]]; then
-        echo "The orderers joined $CHANNEL but $ORDERER does not serve it" >&2
+        echo "$ORDERER does not serve $CHANNEL" >&2
         exit 1
     fi
+elif [[ "${ORDERERC:-}" == 0 ]]; then
+    # Creating a channel is for the operator that runs the orderers.
+    echo "$ORDERER does not serve $CHANNEL. Its operator must create the channel first." >&2
+    exit 1
 else
     echo "Creating channel" >&2
     pod_exec "$pod" \

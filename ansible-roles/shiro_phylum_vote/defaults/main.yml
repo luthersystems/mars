@@ -1,0 +1,35 @@
+---
+# defaults file for shiro_phylum_vote
+#
+# One organization's part in the vote on the phylum version (docs/voting.md).
+# Run shiroclient_cli for that organization first: this role signs with the
+# certificate that its pod holds.
+
+# status, propose, approve, withdraw (this organization's vote),
+# withdraw-proposal, propose-charter, accept-charter, withdraw-charter (this
+# organization's charter vote) or adopt-charter
+# (k8s_fabric_scripts files/scripts/phylum-vote.sh).
+shiro_phylum_vote_action: status
+shiro_phylum_vote_namespace: "{{ shiroclient_cli_k8s_namespace | default('shiroclient-cli') }}"
+shiro_phylum_vote_script: "{{k8s_fabric_scripts_dir}}/phylum-vote.sh"
+shiro_phylum_vote_substrate_version: "{{ substrate_chaincode_version | default('') }}"
+
+# propose, approve and withdraw-proposal
+shiro_phylum_vote_version: ""
+# approve: the fingerprint of the code that the organization reviewed, from
+# "shiroclient vote fingerprint ZIP" on its own build. It has no default, and
+# the role does not look it up: a role that filled it in from the ledger
+# would approve code that nobody has seen.
+shiro_phylum_vote_fingerprint: ""
+# propose: see shiro_phylum_init.
+shiro_phylum_vote_fits: ""
+shiro_phylum_vote_source: ""
+shiro_phylum_vote_emergency: false
+# The votes and the charter proposal. Every organization can read it, for
+# ever, so no personal names.
+shiro_phylum_vote_reason: ""
+
+# propose-charter: the charter as a dict, or "end" to propose to end voting.
+shiro_phylum_vote_charter: ""
+# accept-charter and adopt-charter: the ID that propose-charter and status print.
+shiro_phylum_vote_charter_id: ""
